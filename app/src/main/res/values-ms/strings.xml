@@ -35,6 +35,7 @@
     <string name="cd_paste_coords">Tampal dari papan keratan</string>
     <string name="cd_clear">Padam</string>
     <string name="cd_pin_favorite">Semat pada bar terapung</string>
+    <string name="cd_remove_favorite">Buang lokasi disimpan</string>
     <string name="cd_center_pin">Pusatkan ke pin</string>
     <string name="cd_map_style">Tukar gaya peta</string>
     <string name="cd_zoom_in">Zum masuk</string>
@@ -53,6 +54,8 @@
     <string name="action_apply">Guna</string>
     <string name="action_pin_location">Tanda Lokasi</string>
     <string name="action_delete">Padam</string>
+    <string name="action_remove">Buang</string>
+    <string name="action_remove_all">Buang Semua</string>
     <string name="action_grant">Benarkan</string>
     <string name="action_open_dev">Buka Tetapan</string>
     <string name="action_retry">Cuba Lagi</string>
@@ -96,6 +99,9 @@
     <string name="toast_fav_saved">\"%1$s\" disimpan</string>
     <string name="toast_fav_deleted">\"%1$s\" dipadam</string>
     <string name="toast_fav_pin_limit">Maksimum 3 lokasi disemat. Nyahsemat satu dahulu.</string>
+    <string name="dialog_clear_favs_title">Buang Semua Lokasi Disimpan?</string>
+    <string name="dialog_clear_favs_body">Buang kesemua %1$d lokasi disimpan daripada peranti ini?</string>
+    <string name="toast_favs_cleared">Semua lokasi disimpan dibuang</string>
 
     <!-- Helaian Tetapan -->
     <string name="settings_title">Tetapan</string>

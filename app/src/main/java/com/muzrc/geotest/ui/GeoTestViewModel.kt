@@ -411,6 +411,21 @@ class GeoTestViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun clearAllFavorites() {
+        favoritesRepo.clearAll()
+        _uiState.update { current ->
+            current.copy(
+                favorites = emptyList(),
+                matchedFavorite = null,
+                selectedPoint = if (current.matchedFavorite != null) {
+                    current.selectedPoint.copy(label = "")
+                } else {
+                    current.selectedPoint
+                }
+            )
+        }
+    }
+
     fun setLanguage(language: AppLanguage) {
         val app = getApplication<Application>()
         appPrefs.setLanguage(language)

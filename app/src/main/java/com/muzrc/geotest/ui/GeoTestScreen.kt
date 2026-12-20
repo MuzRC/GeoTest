@@ -6,8 +6,10 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GpsFixed
@@ -76,6 +79,7 @@ import com.muzrc.geotest.R
 import com.muzrc.geotest.data.model.AppLanguage
 import com.muzrc.geotest.data.model.FavoriteLocation
 import com.muzrc.geotest.data.model.MockError
+import com.muzrc.geotest.ui.components.DeleteFavoriteDialog
 import com.muzrc.geotest.ui.components.FavoriteNameDialog
 import com.muzrc.geotest.ui.components.FavoritesSheet
 import com.muzrc.geotest.ui.components.GeoMapView
@@ -86,6 +90,7 @@ import com.muzrc.geotest.ui.theme.GeoTestColors
 import com.muzrc.geotest.updater.UpdatePhase
 import com.muzrc.geotest.util.MockLocationHelper
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun GeoTestScreen(
     state: GeoTestUiState,
@@ -99,6 +104,7 @@ fun GeoTestScreen(
     onToggleFavoritePinned: (FavoriteLocation) -> Boolean,
     onRenameFavorite: (FavoriteLocation, String) -> Unit,
     onDeleteFavorite: (FavoriteLocation) -> Unit,
+    onClearAllFavorites: () -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
     onToggleLanguage: () -> Unit,
     onIntervalChange: (Long) -> Unit,
@@ -129,6 +135,7 @@ fun GeoTestScreen(
     var showSaveFavoriteDialog by remember { mutableStateOf(false) }
     var showFavoritesSheet by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
+    var pendingDeleteFavorite by remember { mutableStateOf<FavoriteLocation?>(null) }
 
     LaunchedEffect(openSettingsTrigger) {
         if (openSettingsTrigger > 0) {
@@ -300,7 +307,10 @@ fun GeoTestScreen(
                             shadowElevation = 4.dp,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(20.dp))
-                                .clickable { onSelectFavorite(fav) }
+                                .combinedClickable(
+                                    onClick = { onSelectFavorite(fav) },
+                                    onLongClick = { pendingDeleteFavorite = fav }
+                                )
                         ) {
                             Row(
                                 modifier = Modifier
@@ -640,18 +650,44 @@ fun GeoTestScreen(
                         Text(tr(R.string.action_manual), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
 
-                    FilledTonalButton(
-                        onClick = { showSaveFavoriteDialog = true },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.BookmarkAdd,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(tr(R.string.action_save), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val matchedFav = state.matchedFavorite
+                    if (matchedFav != null) {
+                        FilledTonalButton(
+                            onClick = { pendingDeleteFavorite = matchedFav },
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = GeoTestColors.Danger.copy(alpha = 0.22f),
+                                contentColor = GeoTestColors.Danger
+                            ),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Delete,
+                                contentDescription = tr(R.string.cd_remove_favorite),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = tr(R.string.action_remove),
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    } else {
+                        FilledTonalButton(
+                            onClick = { showSaveFavoriteDialog = true },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.BookmarkAdd,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(tr(R.string.action_save), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
 
                     FilledTonalButton(
@@ -827,6 +863,31 @@ fun GeoTestScreen(
                 Toast.makeText(
                     context,
                     localizedContext.getString(R.string.toast_fav_deleted, fav.name),
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onClearAll = {
+                onClearAllFavorites()
+                showFavoritesSheet = false
+                Toast.makeText(
+                    context,
+                    localizedContext.getString(R.string.toast_favs_cleared),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        )
+    }
+
+    pendingDeleteFavorite?.let { target ->
+        DeleteFavoriteDialog(
+            favoriteName = target.name,
+            onDismiss = { pendingDeleteFavorite = null },
+            onConfirm = {
+                onDeleteFavorite(target)
+                pendingDeleteFavorite = null
+                Toast.makeText(
+                    context,
+                    localizedContext.getString(R.string.toast_fav_deleted, target.name),
                     Toast.LENGTH_SHORT
                 ).show()
             }

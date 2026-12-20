@@ -109,6 +109,7 @@ class MainActivity : ComponentActivity() {
                         onDeleteFavorite = { fav ->
                             viewModel.deleteFavorite(fav.id)
                         },
+                        onClearAllFavorites = viewModel::clearAllFavorites,
                         onLanguageChange = viewModel::setLanguage,
                         onToggleLanguage = viewModel::toggleLanguage,
                         onIntervalChange = viewModel::setIntervalMs,

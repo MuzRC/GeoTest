@@ -1,6 +1,6 @@
 ================================================================================
 PANDUAN HANDOFF AI — PROJEK GeoTest (MuzRC/GeoTest)
-Kemaskini Terakhir : 2026-12-20 (Fasa 7 Dijana — ABI Split Telefon Baru/Lama)
+Kemaskini Terakhir : 2026-12-20 (Fasa 8 Dijana — Fungsi Remove Save Location)
 Nama Fail Rasmi    : handoff.txt
 ================================================================================
 
@@ -214,10 +214,30 @@ REKOD STATUS KERJA
     maxLines = 4 ke maxLines = 10 supaya nota tidak terpotong awal.
   * handoff.txt: Dikemaskini dengan status Fasa 7 (struktur fail kekal).
 
+- [Fasa 8 — GeoTest_Fase8.zip (8 fail; hanya fail diubah)]:
+  * Tangkapan skrin telefon pengguna mengesahkan bar status gelap, cip
+    terapung ★ Ninso, dan lencana peta ★ Ninso (Pekan Beaufort) berfungsi baik.
+  * data/local/FavoritesRepository.kt: Tambah clearAll() untuk padam semua
+    lokasi disimpan dengan bersih.
+  * ui/GeoTestViewModel.kt: Tambah clearAllFavorites() yang mengosongkan
+    senarai Kegemaran & label semasa tanpa mengalih koordinat pin pada peta.
+  * ui/components/DialogsAndSheets.kt: Ekstrak DeleteFavoriteDialog() guna
+    semula, tambah ClearAllFavoritesDialog(), dan tambah butang "Remove All" /
+    "Buang Semua" pada tajuk helaian Saved apabila jumlah lokasi melebihi 1.
+  * ui/GeoTestScreen.kt: Tukar butang tengah "Save" kepada butang merah
+    "Remove" / "Buang" secara automatik apabila pin semasa ialah lokasi
+    disimpan (contoh: Ninso); tambah pintasan tekan-lama (long-press) pada
+    cip terapung ★ untuk buang pantas dengan dialog pengesahan & Toast.
+  * MainActivity.kt: Sambung onClearAllFavorites ke GeoTestScreen.
+  * res/values/strings.xml & values-ms/strings.xml: Tambah rentetan EN/BM
+    untuk Remove, Remove All, dialog pengesahan, dan Toast.
+  * STATUS SEMAKAN ARAHAN #8: Modul updater manual skrin padam + auto-install
+    elak freeze (Fasa 4) & pemilih ABI automatik (Fasa 7) dikekalkan utuh.
+
 [B] SEDANG DILAKSANAKAN (IN PROGRESS)
-- Menunggu pengguna ekstrak GeoTest_Fase7.zip, push ke GitHub melalui Termux,
-  dan semak saiz baharu kedua-dua APK split (arm64-v8a & armeabi-v7a) dalam
-  GitHub Release serta ujian kemas kini dalam aplikasi di realme RMX3491.
+- Menunggu pengguna ekstrak GeoTest_Fase8.zip, push ke GitHub melalui Termux,
+  sahkan binaan hijau (APK split arm64-v8a & armeabi-v7a), dan uji butang
+  Remove serta tekan-lama cip terapung pada realme RMX3491.
 
 [C] DALAM PERANCANGAN (PLANNED)
 - Semak saiz sebenar GeoTest-v1.0.X-arm64-v8a-signed.apk dan
@@ -230,7 +250,7 @@ REKOD STATUS KERJA
 ================================================================================
 NOTA FAIL UNTUK SEMAKAN SETERUSNYA (ARAHAN #5)
 ================================================================================
-- Pastikan Fasa 1–6 sudah dipush ke MuzRC/GeoTest sebelum ekstrak Fasa 7.
+- Pastikan Fasa 1–7 sudah dipush ke MuzRC/GeoTest sebelum ekstrak Fasa 8.
 - Guna "git pull --rebase origin main" terlebih dahulu kerana bot GitHub
   Actions sentiasa mengemaskini version.json selepas release baharu.
 - Tiada fail tambahan diperlukan daripada pengguna buat masa ini.

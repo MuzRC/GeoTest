@@ -441,12 +441,14 @@ fun FavoritesSheet(
     onSelect: (FavoriteLocation) -> Unit,
     onTogglePinned: (FavoriteLocation) -> Unit,
     onRename: (FavoriteLocation, String) -> Unit,
-    onDelete: (FavoriteLocation) -> Unit
+    onDelete: (FavoriteLocation) -> Unit,
+    onClearAll: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by remember { mutableStateOf("") }
     var renameTarget by remember { mutableStateOf<FavoriteLocation?>(null) }
     var deleteTarget by remember { mutableStateOf<FavoriteLocation?>(null) }
+    var showClearAllDialog by remember { mutableStateOf(false) }
 
     val pinnedCount = remember(favorites) { favorites.count { it.isPinned } }
 
@@ -474,11 +476,13 @@ fun FavoritesSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = tr(R.string.fav_sheet_title),
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     if (favorites.isNotEmpty()) {
                         Text(
@@ -489,6 +493,16 @@ fun FavoritesSheet(
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             color = GeoTestColors.Amber
+                        )
+                    }
+                }
+                if (favorites.size > 1) {
+                    TextButton(onClick = { showClearAllDialog = true }) {
+                        Text(
+                            text = tr(R.string.action_remove_all),
+                            color = GeoTestColors.Danger,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
                         )
                     }
                 }
@@ -653,29 +667,94 @@ fun FavoritesSheet(
     }
 
     deleteTarget?.let { target ->
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            containerColor = GeoTestColors.Surface,
-            title = { Text(tr(R.string.dialog_delete_fav_title), fontWeight = FontWeight.SemiBold) },
-            text = { Text(tr(R.string.dialog_delete_fav_body, target.name)) },
-            confirmButton = {
-                Button(
-                    colors = ButtonDefaults.buttonColors(containerColor = GeoTestColors.Danger),
-                    onClick = {
-                        onDelete(target)
-                        deleteTarget = null
-                    }
-                ) {
-                    Text(tr(R.string.action_delete))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
-                    Text(tr(R.string.action_cancel))
-                }
+        DeleteFavoriteDialog(
+            favoriteName = target.name,
+            onDismiss = { deleteTarget = null },
+            onConfirm = {
+                onDelete(target)
+                deleteTarget = null
             }
         )
     }
+
+    if (showClearAllDialog) {
+        ClearAllFavoritesDialog(
+            count = favorites.size,
+            onDismiss = { showClearAllDialog = false },
+            onConfirm = {
+                onClearAll()
+                showClearAllDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+fun DeleteFavoriteDialog(
+    favoriteName: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = GeoTestColors.Surface,
+        title = {
+            Text(
+                text = tr(R.string.dialog_delete_fav_title),
+                fontWeight = FontWeight.SemiBold
+            )
+        },
+        text = {
+            Text(text = tr(R.string.dialog_delete_fav_body, favoriteName))
+        },
+        confirmButton = {
+            Button(
+                colors = ButtonDefaults.buttonColors(containerColor = GeoTestColors.Danger),
+                onClick = onConfirm
+            ) {
+                Text(tr(R.string.action_remove))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(tr(R.string.action_cancel))
+            }
+        }
+    )
+}
+
+@Composable
+fun ClearAllFavoritesDialog(
+    count: Int,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = GeoTestColors.Surface,
+        title = {
+            Text(
+                text = tr(R.string.dialog_clear_favs_title),
+                fontWeight = FontWeight.SemiBold
+            )
+        },
+        text = {
+            Text(text = tr(R.string.dialog_clear_favs_body, count))
+        },
+        confirmButton = {
+            Button(
+                colors = ButtonDefaults.buttonColors(containerColor = GeoTestColors.Danger),
+                onClick = onConfirm
+            ) {
+                Text(tr(R.string.action_remove_all))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(tr(R.string.action_cancel))
+            }
+        }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

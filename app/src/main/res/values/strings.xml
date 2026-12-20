@@ -35,6 +35,7 @@
     <string name="cd_paste_coords">Paste from clipboard</string>
     <string name="cd_clear">Clear</string>
     <string name="cd_pin_favorite">Pin to floating bar</string>
+    <string name="cd_remove_favorite">Remove saved location</string>
     <string name="cd_center_pin">Center on pin</string>
     <string name="cd_map_style">Switch map style</string>
     <string name="cd_zoom_in">Zoom in</string>
@@ -53,6 +54,8 @@
     <string name="action_apply">Apply</string>
     <string name="action_pin_location">Pin Location</string>
     <string name="action_delete">Delete</string>
+    <string name="action_remove">Remove</string>
+    <string name="action_remove_all">Remove All</string>
     <string name="action_grant">Grant</string>
     <string name="action_open_dev">Open Settings</string>
     <string name="action_retry">Retry</string>
@@ -96,6 +99,9 @@
     <string name="toast_fav_saved">Saved \"%1$s\"</string>
     <string name="toast_fav_deleted">Deleted \"%1$s\"</string>
     <string name="toast_fav_pin_limit">Maximum 3 pinned favorites. Unpin one first.</string>
+    <string name="dialog_clear_favs_title">Remove All Saved Locations?</string>
+    <string name="dialog_clear_favs_body">Remove all %1$d saved locations from this device?</string>
+    <string name="toast_favs_cleared">All saved locations removed</string>
 
     <!-- Settings Sheet -->
     <string name="settings_title">Settings</string>

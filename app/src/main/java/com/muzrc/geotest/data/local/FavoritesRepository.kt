@@ -112,6 +112,11 @@ class FavoritesRepository(context: Context) {
         return updated
     }
 
+    fun clearAll(): List<FavoriteLocation> {
+        prefs.edit().remove(KEY_FAVORITES_JSON).apply()
+        return emptyList()
+    }
+
     fun findMatching(
         favorites: List<FavoriteLocation>,
         latitude: Double,
