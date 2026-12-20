@@ -1,0 +1,86 @@
+========================================================================
+PANDUAN_HANDOFF_AI.txt - PROJEK: MuzRC/GeoTest
+========================================================================
+
+[STATUS: DIKUNCI - DILARANG DIPADAM ATAU DIUBAH OLEH AI]
+------------------------------------------------------------------------
+STRUKTUR FAIL PROJEK (Berdasarkan tangkapan skrin GitHub semasa):
+GeoTest/
+└── README.md
+
+*NOTA: Struktur ini TIDAK BOLEH dipadam atau diubah oleh AI kecuali 
+jika terdapat fail sebenar yang ditambah, dipadam, atau diubah dalam 
+projek.*
+------------------------------------------------------------------------
+
+[ARAHAN TETAP - DILARANG DIPADAM]
+1. Jana kod penuh untuk fail yang perlu diperbaiki dan simpan ke dalam 
+   folder zip sekali dengan laluan fail.
+2. Hanya bagi link download zip dalam chat dan jangan tunjuk kod. Fail 
+   panduan AI teks juga perlu dikemaskini setiap kali fail zip dijana.
+3. Jangan jana kod tanpa arahan.
+4. Bagi arahan termux git pull, rebase dan git push supaya tiada error 
+   masa push fail melalui termux.
+5. Sentiasa semak fail yang diperlukan dan minta pengguna bagi fail jika 
+   tiada dengan memberikan arahan termux salin fail ke folder download 
+   telefon.
+6. Jika kerja jana fail terlalu panjang sentiasa guna cara jana berfasa 
+   dan maklumkan kepada pengguna, semasa kerja berfasa jangan jana fail 
+   dari fasa sebelumnya kecuali jika ada fail perlu diubah.
+7. Sentiasa rekod senarai kerja yang sdh dilaksanakan, yang sedang 
+   dilaksanakan dan yang dalam perancangan untuk dilaksanakan.
+8. Semak jika app aq ada butang update manual dalam app yang download 
+   update terus menerus walau skrin off dan auto install update selepas 
+   download dan elakkan install freeze.
+
+------------------------------------------------------------------------
+REKOD STATUS KERJA (ARAHAN #7)
+------------------------------------------------------------------------
+1. SUDAH DILAKSANAKAN:
+   - Repositori GitHub `MuzRC/GeoTest` telah dicipta (README.md sahaja).
+   - GitHub Repository Secrets telah ditetapkan:
+     * GEMINI_API_KEY
+     * KEY_ALIAS
+     * KEY_PASSWORD
+     * KEYSTORE_BASE64
+     * STORE_PASSWORD
+   - Pengguna telah memasang `tree` di Termux.
+   - Fail `PANDUAN_HANDOFF_AI.txt` telah dicipta dengan arahan tetap.
+
+2. SEDANG DILAKSANAKAN:
+   - Menunggu pengguna menyalin output `tree` penuh dari projek lokal 
+     di Termux untuk dimasukkan ke bahagian STRUKTUR FAIL PROJEK.
+   - Menunggu semakan fail sedia ada bagi mengesahkan keperluan Arahan #8 
+     (butang update manual, muat turun latar belakang walau skrin padam, 
+     auto-install tanpa freeze).
+
+3. DALAM PERANCANGAN:
+   - Mengemas kini struktur fail di dalam dokumen ini selepas pengguna 
+     menghantar output `tree`.
+   - Menyemak kod aplikasi sedia ada untuk fungsi auto-update (Arahan #8).
+   - Menyediakan kod penuh secara berfasa (jika perlu) selepas menerima 
+     arahan seterusnya daripada pengguna.
+
+------------------------------------------------------------------------
+ARAHAN TERMUX: SALIN STRUKTUR FAIL & FAIL PROJEK (ARAHAN #5)
+------------------------------------------------------------------------
+Sila jalankan arahan ini di Termux dalam folder projek anda untuk 
+menyalin struktur `tree` ke folder Download telefon:
+
+  tree -I '.git|.gradle|build' > /storage/emulated/0/Download/struktur_tree.txt
+
+Atau untuk salin terus ke papan klip (clipboard) dan tampal di sini:
+
+  tree -I '.git|.gradle|build'
+
+------------------------------------------------------------------------
+ARAHAN TERMUX: GIT PULL, REBASE & PUSH (ARAHAN #4)
+------------------------------------------------------------------------
+Gunakan arahan ini setiap kali hendak memuat naik perubahan ke GitHub 
+bagi mengelakkan ralat/konflik:
+
+  git status
+  git add .
+  git commit -m "Kemaskini fail projek"
+  git pull --rebase origin main
+  git push origin main
