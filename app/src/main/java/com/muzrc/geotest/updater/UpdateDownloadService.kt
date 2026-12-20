@@ -86,12 +86,19 @@ class UpdateDownloadService : Service() {
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
-        // Android 15 (API 35) dataSync foreground service timeout safety handler
         isCancelled.set(true)
         activeCall?.cancel()
         downloadJob?.cancel()
+        val savedBytes = currentRelease?.let {
+            UpdateInstallerHelper.getMatchingPartialBytes(this, it)
+        } ?: 0L
         releaseLocks()
-        UpdateStateStore.setError(UpdateErrorReason.TIMEOUT, "Download time limit reached", currentRelease)
+        UpdateStateStore.setError(
+            reason = UpdateErrorReason.TIMEOUT,
+            detail = "Download time limit reached",
+            info = currentRelease,
+            resumableBytes = savedBytes
+        )
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf(startId)
     }
@@ -104,88 +111,155 @@ class UpdateDownloadService : Service() {
         isCancelled.set(false)
         currentRelease = release
 
+        val initialResumeBytes = UpdateInstallerHelper.getMatchingPartialBytes(this, release)
         val initialNotification = buildProgressNotification(
             release = release,
-            downloaded = 0L,
+            downloaded = initialResumeBytes,
             total = release.apkSizeBytes,
-            indeterminate = true
+            indeterminate = release.apkSizeBytes <= 0L && initialResumeBytes <= 0L
         )
         if (!promoteToForeground(initialNotification)) {
-            UpdateStateStore.setError(UpdateErrorReason.NETWORK, "Foreground service rejected", release)
+            UpdateStateStore.setError(
+                UpdateErrorReason.NETWORK,
+                "Foreground service rejected",
+                release,
+                resumableBytes = initialResumeBytes
+            )
             stopSelf()
             return
         }
 
         acquireLocks()
-        UpdateStateStore.setDownloading(release, 0L, release.apkSizeBytes)
+        UpdateStateStore.setDownloading(release, initialResumeBytes, release.apkSizeBytes)
 
         downloadJob = serviceScope.launch {
             val partialFile = UpdateInstallerHelper.getPartialApkFile(this@UpdateDownloadService)
             val finalFile = UpdateInstallerHelper.getFinalApkFile(this@UpdateDownloadService)
 
             try {
-                UpdateInstallerHelper.clearAllUpdateFiles(this@UpdateDownloadService)
+                // Only clear partial file if it belongs to a DIFFERENT version/URL
+                var resumeOffset = UpdateInstallerHelper.getMatchingPartialBytes(this@UpdateDownloadService, release)
+                if (resumeOffset == 0L) {
+                    UpdateInstallerHelper.clearPartialDownload(this@UpdateDownloadService)
+                    UpdateInstallerHelper.savePartialMeta(this@UpdateDownloadService, release, release.apkSizeBytes)
+                }
+                if (finalFile.exists()) {
+                    finalFile.delete()
+                }
 
-                val request = Request.Builder()
-                    .url(release.apkUrl)
-                    .header("Accept", "application/octet-stream")
-                    .header("User-Agent", "GeoTest-Updater")
-                    .build()
-
-                val call = UpdateHttpClient.downloadClient.newCall(request)
-                activeCall = call
-
-                call.execute().use { response ->
-                    if (!response.isSuccessful) {
-                        throw IOException("HTTP ${response.code}")
+                // Attempt download (with single retry from byte 0 if server rejects Range with 416)
+                var retriedFresh = false
+                while (true) {
+                    val reqBuilder = Request.Builder()
+                        .url(release.apkUrl)
+                        .header("Accept", "application/octet-stream")
+                        .header("User-Agent", "GeoTest-Updater")
+                    if (resumeOffset > 0L) {
+                        reqBuilder.header("Range", "bytes=$resumeOffset-")
                     }
-                    val body = response.body ?: throw IOException("Empty APK body")
-                    val totalBytes = body.contentLength().takeIf { it > 0L } ?: release.apkSizeBytes
 
-                    var downloaded = 0L
-                    var lastPercent = -1
-                    var lastNotifyMs = 0L
-                    val buffer = ByteArray(32 * 1024)
+                    val call = UpdateHttpClient.downloadClient.newCall(reqBuilder.build())
+                    activeCall = call
 
-                    body.byteStream().use { input ->
-                        BufferedOutputStream(FileOutputStream(partialFile), 32 * 1024).use { output ->
-                            while (true) {
-                                if (isCancelled.get()) {
-                                    throw CancelledException()
-                                }
-                                val count = input.read(buffer)
-                                if (count == -1) break
-                                output.write(buffer, 0, count)
-                                downloaded += count
-
-                                val now = SystemClock.elapsedRealtime()
-                                val pct = if (totalBytes > 0L) {
-                                    ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
-                                } else {
-                                    -1
-                                }
-
-                                // Throttle notification & UI updates to avoid SystemUI/UI freeze
-                                if (now - lastNotifyMs >= NOTIFY_THROTTLE_MS ||
-                                    (pct >= 0 && pct != lastPercent && pct == 100)
-                                ) {
-                                    lastNotifyMs = now
-                                    lastPercent = pct
-                                    UpdateStateStore.setDownloading(release, downloaded, totalBytes)
-                                    postNotification(
-                                        NOTIFICATION_ID_DOWNLOAD,
-                                        buildProgressNotification(
-                                            release = release,
-                                            downloaded = downloaded,
-                                            total = totalBytes,
-                                            indeterminate = totalBytes <= 0L
-                                        )
-                                    )
-                                }
+                    val shouldRetryFresh = call.execute().use { response ->
+                        val code = response.code
+                        if (code == 416) {
+                            val metaTotal = UpdateInstallerHelper.readPartialMeta(this@UpdateDownloadService)?.totalBytes ?: 0L
+                            val expectedTotal = if (release.apkSizeBytes > 0L) release.apkSizeBytes else metaTotal
+                            if (expectedTotal > 0L && resumeOffset >= expectedTotal) {
+                                // Already completely downloaded in .part
+                                return@use false
+                            } else if (!retriedFresh) {
+                                retriedFresh = true
+                                resumeOffset = 0L
+                                UpdateInstallerHelper.clearPartialDownload(this@UpdateDownloadService)
+                                UpdateInstallerHelper.savePartialMeta(this@UpdateDownloadService, release, release.apkSizeBytes)
+                                return@use true
+                            } else {
+                                throw IOException("HTTP 416")
                             }
-                            output.flush()
                         }
+
+                        if (!response.isSuccessful) {
+                            throw IOException("HTTP $code")
+                        }
+
+                        val body = response.body ?: throw IOException("Empty APK body")
+                        val contentRange = response.header("Content-Range")
+                        val parsedRangeStart = parseRangeStart(contentRange)
+                        val parsedRangeTotal = parseRangeTotal(contentRange)
+
+                        val isResuming = code == 206 && resumeOffset > 0L &&
+                            (parsedRangeStart == null || parsedRangeStart == resumeOffset)
+
+                        if (!isResuming && resumeOffset > 0L) {
+                            // Server sent 200 OK (ignored Range) or mismatched start; restart cleanly
+                            resumeOffset = 0L
+                        }
+
+                        val totalBytes = when {
+                            parsedRangeTotal != null && parsedRangeTotal > 0L -> parsedRangeTotal
+                            isResuming && body.contentLength() > 0L -> resumeOffset + body.contentLength()
+                            body.contentLength() > 0L -> body.contentLength()
+                            else -> release.apkSizeBytes
+                        }
+
+                        UpdateInstallerHelper.savePartialMeta(
+                            this@UpdateDownloadService,
+                            release,
+                            totalBytes
+                        )
+
+                        var downloaded = if (isResuming) resumeOffset else 0L
+                        var lastPercent = -1
+                        var lastNotifyMs = 0L
+                        val buffer = ByteArray(32 * 1024)
+
+                        body.byteStream().use { input ->
+                            BufferedOutputStream(
+                                FileOutputStream(partialFile, isResuming),
+                                32 * 1024
+                            ).use { output ->
+                                while (true) {
+                                    if (isCancelled.get()) {
+                                        throw CancelledException()
+                                    }
+                                    val count = input.read(buffer)
+                                    if (count == -1) break
+                                    output.write(buffer, 0, count)
+                                    downloaded += count
+
+                                    val now = SystemClock.elapsedRealtime()
+                                    val pct = if (totalBytes > 0L) {
+                                        ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                                    } else {
+                                        -1
+                                    }
+
+                                    if (now - lastNotifyMs >= NOTIFY_THROTTLE_MS ||
+                                        (pct >= 0 && pct != lastPercent && pct == 100)
+                                    ) {
+                                        lastNotifyMs = now
+                                        lastPercent = pct
+                                        UpdateStateStore.setDownloading(release, downloaded, totalBytes)
+                                        postNotification(
+                                            NOTIFICATION_ID_DOWNLOAD,
+                                            buildProgressNotification(
+                                                release = release,
+                                                downloaded = downloaded,
+                                                total = totalBytes,
+                                                indeterminate = totalBytes <= 0L
+                                            )
+                                        )
+                                    }
+                                }
+                                output.flush()
+                            }
+                        }
+                        false
                     }
+
+                    if (!shouldRetryFresh) break
                 }
 
                 activeCall = null
@@ -194,7 +268,6 @@ class UpdateDownloadService : Service() {
                     throw CancelledException()
                 }
 
-                // Verify APK integrity off the main thread before triggering installer
                 UpdateStateStore.setVerifying(release)
                 postNotification(NOTIFICATION_ID_DOWNLOAD, buildVerifyingNotification(release))
 
@@ -205,26 +278,33 @@ class UpdateDownloadService : Service() {
                     false
                 }
                 if (!renamed || !UpdateInstallerHelper.isApkValidForApp(this@UpdateDownloadService, finalFile)) {
-                    partialFile.delete()
+                    UpdateInstallerHelper.clearPartialDownload(this@UpdateDownloadService)
                     finalFile.delete()
                     UpdateStateStore.setError(
                         reason = UpdateErrorReason.INVALID_APK,
                         detail = release.apkName,
-                        info = release
+                        info = release,
+                        resumableBytes = 0L
                     )
-                    postNotification(NOTIFICATION_ID_READY, buildErrorNotification(release, UpdateErrorReason.INVALID_APK))
+                    postNotification(
+                        NOTIFICATION_ID_READY,
+                        buildErrorNotification(release, UpdateErrorReason.INVALID_APK)
+                    )
                     return@launch
                 }
 
+                // Clear metadata after successful rename & verification
+                UpdateInstallerHelper.getPartialMetaFile(this@UpdateDownloadService).delete()
                 handleCompletedApk(release, finalFile)
             } catch (_: CancelledException) {
-                partialFile.delete()
-                UpdateStateStore.setCancelled(release)
+                // Keep .part & .meta so next tap resumes from saved offset
+                val saved = UpdateInstallerHelper.getMatchingPartialBytes(this@UpdateDownloadService, release)
+                UpdateStateStore.setCancelled(release, resumableBytes = saved)
                 cancelNotification(NOTIFICATION_ID_DOWNLOAD)
             } catch (e: IOException) {
-                partialFile.delete()
+                val saved = UpdateInstallerHelper.getMatchingPartialBytes(this@UpdateDownloadService, release)
                 if (isCancelled.get()) {
-                    UpdateStateStore.setCancelled(release)
+                    UpdateStateStore.setCancelled(release, resumableBytes = saved)
                     cancelNotification(NOTIFICATION_ID_DOWNLOAD)
                 } else {
                     val reason = if (e.message?.contains("ENOSPC", ignoreCase = true) == true ||
@@ -234,20 +314,44 @@ class UpdateDownloadService : Service() {
                     } else {
                         UpdateErrorReason.NETWORK
                     }
-                    UpdateStateStore.setError(reason, e.message, release)
+                    UpdateStateStore.setError(reason, e.message, release, resumableBytes = saved)
                     postNotification(NOTIFICATION_ID_READY, buildErrorNotification(release, reason))
                 }
             } catch (e: Exception) {
-                partialFile.delete()
-                UpdateStateStore.setError(UpdateErrorReason.NETWORK, e.message, release)
-                postNotification(NOTIFICATION_ID_READY, buildErrorNotification(release, UpdateErrorReason.NETWORK))
+                val saved = UpdateInstallerHelper.getMatchingPartialBytes(this@UpdateDownloadService, release)
+                UpdateStateStore.setError(
+                    UpdateErrorReason.NETWORK,
+                    e.message,
+                    release,
+                    resumableBytes = saved
+                )
+                postNotification(
+                    NOTIFICATION_ID_READY,
+                    buildErrorNotification(release, UpdateErrorReason.NETWORK)
+                )
             } finally {
                 activeCall = null
                 releaseLocks()
-                ServiceCompat.stopForeground(this@UpdateDownloadService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                ServiceCompat.stopForeground(
+                    this@UpdateDownloadService,
+                    ServiceCompat.STOP_FOREGROUND_REMOVE
+                )
                 stopSelf()
             }
         }
+    }
+
+    private fun parseRangeStart(header: String?): Long? {
+        if (header.isNullOrBlank()) return null
+        val match = Regex("""bytes\s+(\d+)-""").find(header) ?: return null
+        return match.groupValues.getOrNull(1)?.toLongOrNull()
+    }
+
+    private fun parseRangeTotal(header: String?): Long? {
+        if (header.isNullOrBlank()) return null
+        val totalPart = header.substringAfter("/", missingDelimiterValue = "").trim()
+        if (totalPart.isEmpty() || totalPart == "*") return null
+        return totalPart.toLongOrNull()
     }
 
     private suspend fun handleCompletedApk(release: UpdateReleaseInfo, apkFile: File) {
@@ -256,20 +360,24 @@ class UpdateDownloadService : Service() {
 
         if (!canInstall) {
             UpdateStateStore.setNeedsInstallPermission(release, apkFile.absolutePath)
-            postNotification(NOTIFICATION_ID_READY, buildReadyNotification(release, apkFile, needsPermission = true))
+            postNotification(
+                NOTIFICATION_ID_READY,
+                buildReadyNotification(release, apkFile, needsPermission = true)
+            )
             return
         }
 
-        // Always post a high-importance tap-to-install notification as reliable screen-off fallback
         UpdateStateStore.setReadyToInstall(
             info = release,
             apkPath = apkFile.absolutePath,
             autoInstallPending = !appInForeground
         )
-        postNotification(NOTIFICATION_ID_READY, buildReadyNotification(release, apkFile, needsPermission = false))
+        postNotification(
+            NOTIFICATION_ID_READY,
+            buildReadyNotification(release, apkFile, needsPermission = false)
+        )
 
         if (appInForeground) {
-            // Short settle delay so progress notification teardown never freezes installer transition
             delay(300L)
             withContext(Dispatchers.Main) {
                 val launched = UpdateInstallerHelper.launchApkInstallerSafely(
@@ -295,10 +403,10 @@ class UpdateDownloadService : Service() {
         activeCall = null
         downloadJob?.cancel()
         downloadJob = null
-        serviceScope.launch {
-            UpdateInstallerHelper.getPartialApkFile(this@UpdateDownloadService).delete()
-        }
-        UpdateStateStore.setCancelled(currentRelease)
+        val saved = currentRelease?.let {
+            UpdateInstallerHelper.getMatchingPartialBytes(this, it)
+        } ?: 0L
+        UpdateStateStore.setCancelled(currentRelease, resumableBytes = saved)
         cancelNotification(NOTIFICATION_ID_DOWNLOAD)
         releaseLocks()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -354,11 +462,7 @@ class UpdateDownloadService : Service() {
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(buildOpenAppPendingIntent(openUpdates = true))
-            .addAction(
-                0,
-                localized.getString(R.string.action_cancel),
-                buildCancelPendingIntent()
-            )
+            .addAction(0, localized.getString(R.string.action_cancel), buildCancelPendingIntent())
             .build()
     }
 

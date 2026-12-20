@@ -1,6 +1,6 @@
 ================================================================================
 PANDUAN HANDOFF AI — PROJEK GeoTest (MuzRC/GeoTest)
-Kemaskini Terakhir : 2026-12-20 (Fasa 8 Dijana — Fungsi Remove Save Location)
+Kemaskini Terakhir : 2026-12-21 (Fasa 9 v2 Dijana — Semua Cadangan + Buang Ikon Extended)
 Nama Fail Rasmi    : handoff.txt
 ================================================================================
 
@@ -33,13 +33,11 @@ PROFIL & KONFIGURASI PROJEK
 - Repositori GitHub   : https://github.com/MuzRC/GeoTest (Branch: main)
 - Package Name        : com.muzrc.geotest
 - Versi Semasa        : Automatik dari bilangan commit GitHub Actions
-                        (1.0.<commit> bawah 100; 1.<minor>.<patch> mulai 100;
-                        fallback lokal 1.0.0 / versionCode = 1)
 - Pecahan APK (Split) :
   * Telefon baru (64-bit) : GeoTest-v<ver>-arm64-v8a-signed.apk
   * Telefon lama (32-bit) : GeoTest-v<ver>-armeabi-v7a-signed.apk
-  * Tiada universal APK / tiada x86/x86_64; pustaka native .so dimampat
-    (jniLibs.useLegacyPackaging = true)
+  * Pustaka native .so dimampat (useLegacyPackaging = true)
+  * Bebas material-icons-extended (35 ikon vektor XML ringan tempatan)
 - Teknologi           : Kotlin 2.0.21, Jetpack Compose (BOM 2024.10.01),
                         AGP 8.7.2, Gradle 8.9, R8 full mode, JDK 21 (CI,
                         sasaran bytecode JVM 17), OkHttp 4.12.0,
@@ -47,21 +45,6 @@ PROFIL & KONFIGURASI PROJEK
 - SDK                 : minSdk = 26, compileSdk = 35, targetSdk = 35
 - Peranti Ujian       : realme RMX3491 (Android 13 / API 33, arm64-v8a)
 - Bahasa Antaramuka   : Dwi-bahasa (Default English + toggle Bahasa Melayu)
-- Ciri Ditetapkan & Lengkap:
-  * Mock GPS tanpa root dwi-sumber (LocationManager GPS+NETWORK +
-    FusedLocationProviderClient) dengan ForegroundService & WakeLock
-  * Peta interaktif MapLibre + pin lokasi + 3 gaya peta tanpa API key +
-    butang Start / Move Here / Stop
-  * Taip koordinat manual dipertingkat + simpan terus ke Kegemaran
-  * Lokasi Kegemaran terapung (sehingga 3 cip disemat ★ + lencana bintang peta)
-  * Kemas kini manual dalam aplikasi (GitHub Releases API MuzRC/GeoTest +
-    pemilihan automatik APK ikut Build.SUPPORTED_ABIS + nota keluaran bersih
-    tanpa simbol Markdown ### + UpdateDownloadService dataSync + WakeLock +
-    WifiLock + auto-install FileProvider elak freeze + guard tekan berganda)
-  * Workflow GitHub Actions gabungan (auto-versioning, Gemini 3.5 Flash Lite
-    release notes BM, JDK 21, Gradle 8.9, sign & verify kedua-dua APK split,
-    terbit GitHub Release dua fail, version.json dwi-URL [skip ci], artifact
-    sandaran 7 hari)
 - Ciri DIBATALKAN     : Joystick terapung (dikeluarkan atas permintaan pengguna)
 - GitHub Repository Secrets (NAMA SAHAJA — tiada nilai direkod):
   * GEMINI_API_KEY
@@ -96,11 +79,13 @@ GeoTest/
 │           │               ├── data/
 │           │               │   ├── local/
 │           │               │   │   ├── AppPreferences.kt
-│           │               │   │   └── FavoritesRepository.kt
+│           │               │   │   ├── FavoritesRepository.kt
+│           │               │   │   └── HistoryRepository.kt
 │           │               │   └── model/
 │           │               │       ├── FavoriteLocation.kt
 │           │               │       └── MockModels.kt
 │           │               ├── service/
+│           │               │   ├── GeoTestTileService.kt
 │           │               │   └── MockLocationService.kt
 │           │               ├── state/
 │           │               │   └── MockStateStore.kt
@@ -124,13 +109,50 @@ GeoTest/
 │           │                   ├── CoordinateParser.kt
 │           │                   ├── LocaleHelper.kt
 │           │                   ├── MockLocationHelper.kt
-│           │                   └── NotificationChannels.kt
+│           │                   ├── NotificationChannels.kt
+│           │                   ├── PlaceSearchClient.kt
+│           │                   └── RealLocationHelper.kt
 │           └── res/
 │               ├── drawable/
+│               │   ├── ic_add.xml
+│               │   ├── ic_bookmark.xml
+│               │   ├── ic_bookmark_add.xml
+│               │   ├── ic_bookmark_border.xml
+│               │   ├── ic_bookmarks.xml
+│               │   ├── ic_check_circle.xml
+│               │   ├── ic_close.xml
+│               │   ├── ic_copy.xml
+│               │   ├── ic_delete.xml
+│               │   ├── ic_download.xml
+│               │   ├── ic_edit.xml
+│               │   ├── ic_error.xml
+│               │   ├── ic_gps_fixed.xml
+│               │   ├── ic_history.xml
+│               │   ├── ic_info.xml
 │               │   ├── ic_launcher_background.xml
 │               │   ├── ic_launcher_foreground.xml
+│               │   ├── ic_layers.xml
+│               │   ├── ic_location_on.xml
+│               │   ├── ic_my_location.xml
+│               │   ├── ic_navigation.xml
+│               │   ├── ic_open_in_new.xml
+│               │   ├── ic_paste.xml
+│               │   ├── ic_pin_drop.xml
+│               │   ├── ic_play.xml
+│               │   ├── ic_real_gps.xml
+│               │   ├── ic_refresh.xml
+│               │   ├── ic_remove.xml
+│               │   ├── ic_route.xml
+│               │   ├── ic_search.xml
+│               │   ├── ic_settings.xml
+│               │   ├── ic_star.xml
+│               │   ├── ic_star_border.xml
 │               │   ├── ic_stat_download.xml
-│               │   └── ic_stat_pin.xml
+│               │   ├── ic_stat_pin.xml
+│               │   ├── ic_stop.xml
+│               │   ├── ic_system_update.xml
+│               │   ├── ic_upload.xml
+│               │   └── ic_warning.xml
 │               ├── mipmap-anydpi-v26/
 │               │   ├── ic_launcher.xml
 │               │   └── ic_launcher_round.xml
@@ -173,85 +195,68 @@ REKOD STATUS KERJA
 ================================================================================
 
 [A] SUDAH DILAKSANAKAN (COMPLETED)
-- Menyediakan repositori GitHub MuzRC/GeoTest dan 5 Repository Secrets.
-- Memuktamadkan nama fail panduan rasmi: handoff.txt.
-- [Fasa 1 — GeoTest_Fase1.zip (32 fail)]: Asas Gradle, R8, workflow awal,
-  Manifest, FileProvider, tema, ikon, dan scaffold asas.
-- [Fasa 2 — GeoTest_Fase2.zip (13 fail)]: Enjin Mock GPS dwi-sumber.
-- [Fasa 3 — GeoTest_Fase3.zip (13 fail)]: UI Compose + MapLibre, Kegemaran,
-  CoordinateParser, suis EN/BM.
-- [Fasa 4 — GeoTest_Fase4.zip (17 fail)]:
-  * STATUS SEMAKAN ARAHAN #8: LENGKAP & AKTIF (dikekalkan utuh).
-  * Modul updater manual skrin padam + auto-install FileProvider elak freeze.
-- [Fasa 5 — GeoTest_Fase5.zip (10 fail)]: Koordinat manual menegak, bar cip
-  Kegemaran terapung (maks 3), lencana peta & kontras bar status.
-- [Fasa 6 — GeoTest_Fase6.zip (3 fail)]: Gabungan workflow auto-versioning,
-  release notes Gemini 3.5 Flash Lite, penerbitan Release & version.json.
-  * Disahkan berjalan melalui tangkapan skrin telefon: Release v1.0.8
-    (GeoTest-v1.0.8-signed.apk · 42.8 MB) dikesan oleh updater dalam app.
-- [Fasa 7 — GeoTest_Fase7.zip (7 fail; hanya fail diubah)]:
-  * app/build.gradle.kts: Tambah ABI split (arm64-v8a & armeabi-v7a, tanpa
-    universal APK / x86 / x86_64) dan packaging.jniLibs.useLegacyPackaging = true
-    supaya fail native libmaplibre.so dimampatkan dalam APK.
-  * app/proguard-rules.pro: Ketatkan peraturan -keep pada com.muzrc.geotest.**
-    (simpan konstruktor GeoTestViewModel sahaja) dan buang -keep luas pada
-    com.google.android.gms.* sambil kekalkan MapLibre untuk kestabilan JNI.
-  * .github/workflows/build.yml: Proses, tandatangan (jika perlu), sahkan
-    apksigner, dan terbitkan kedua-dua APK split:
-    - GeoTest-v<ver>-arm64-v8a-signed.apk (telefon baru / 64-bit)
-    - GeoTest-v<ver>-armeabi-v7a-signed.apk (telefon lama / 32-bit)
-    Serta cetak saiz akhir dalam log, tambah panduan pilih fail dalam nota
-    Release, rekod downloadUrls mengikut ABI dalam version.json, dan simpan
-    satu artifak sandaran (7 hari).
-  * updater/UpdateChecker.kt: Pilih aset APK ikut keutamaan Build.SUPPORTED_ABIS
-    telefon (arm64-v8a untuk telefon baru, armeabi-v7a untuk telefon lama),
-    sandaran ke APK tanpa tag ABI untuk release lama (contoh v1.0.8), elak
-    muat turun ABI tidak serasi, dan bersihkan simbol Markdown (###, **, `)
-    daripada nota keluaran.
-  * ui/GeoTestViewModel.kt: Tambah pengawal status DOWNLOADING/VERIFYING dalam
-    startUpdateDownload() untuk elak pencetusan tekan berganda.
-  * ui/components/DialogsAndSheets.kt: Naikkan had paparan releaseNotes dari
-    maxLines = 4 ke maxLines = 10 supaya nota tidak terpotong awal.
-  * handoff.txt: Dikemaskini dengan status Fasa 7 (struktur fail kekal).
-
-- [Fasa 8 — GeoTest_Fase8.zip (8 fail; hanya fail diubah)]:
-  * Tangkapan skrin telefon pengguna mengesahkan bar status gelap, cip
-    terapung ★ Ninso, dan lencana peta ★ Ninso (Pekan Beaufort) berfungsi baik.
-  * data/local/FavoritesRepository.kt: Tambah clearAll() untuk padam semua
-    lokasi disimpan dengan bersih.
-  * ui/GeoTestViewModel.kt: Tambah clearAllFavorites() yang mengosongkan
-    senarai Kegemaran & label semasa tanpa mengalih koordinat pin pada peta.
-  * ui/components/DialogsAndSheets.kt: Ekstrak DeleteFavoriteDialog() guna
-    semula, tambah ClearAllFavoritesDialog(), dan tambah butang "Remove All" /
-    "Buang Semua" pada tajuk helaian Saved apabila jumlah lokasi melebihi 1.
-  * ui/GeoTestScreen.kt: Tukar butang tengah "Save" kepada butang merah
-    "Remove" / "Buang" secara automatik apabila pin semasa ialah lokasi
-    disimpan (contoh: Ninso); tambah pintasan tekan-lama (long-press) pada
-    cip terapung ★ untuk buang pantas dengan dialog pengesahan & Toast.
-  * MainActivity.kt: Sambung onClearAllFavorites ke GeoTestScreen.
-  * res/values/strings.xml & values-ms/strings.xml: Tambah rentetan EN/BM
-    untuk Remove, Remove All, dialog pengesahan, dan Toast.
-  * STATUS SEMAKAN ARAHAN #8: Modul updater manual skrin padam + auto-install
-    elak freeze (Fasa 4) & pemilih ABI automatik (Fasa 7) dikekalkan utuh.
+- [Fasa 1–8]: Asas Gradle/R8, Mock GPS dwi-sumber, MapLibre UI + Favorites +
+  dwi-bahasa EN/BM, updater manual skrin padam + auto-install elak freeze,
+  koordinat manual + cip/lencana Favorites terapung, workflow auto-version +
+  Gemini release notes + version.json, ABI split arm64-v8a & armeabi-v7a.
+- [Fasa 9 — GeoTest_Fase9.zip]: Kembalikan butang tengah skrin utama kepada
+  "Save" / "Simpan" dan kekalkan tindakan padam dalam menu Saved sahaja.
+- [Fasa 9 v2 — GeoTest_Fase9-v2.zip (60 fail; semua fail baharu & diubah)]:
+  * KEPUTUSAN FASA 9 DIKEKALKAN: Butang utama kekal Manual | Save | Saved;
+    tiada butang Remove & tiada tekan-lama padam pada cip terapung ★.
+  * 1) Carian nama tempat (PlaceSearchClient.kt + bar carian atas peta +
+       PlaceSearchDialog): Photon OSM + bias koordinat semasa + sandaran
+       Nominatim + parsing terus "lat, lng".
+  * 2) Bulatan radius Safe Zone (GeoMapView.kt + AppPreferences + SettingsSheet):
+       Tutup, 100m, 250m, 500m, 1km dilukis tepat secara geodesik (Polygon Fill
+       & Line).
+  * 3) Simulasi laluan A -> B tanpa overlay (RouteConfig, MockLocationService
+       ACTION_START_ROUTE, RouteSimulationDialog, garisan putus-putus & penanda
+       B pada peta): kelajuan 5/30/50/80 km/j, mod Hold at B / Ping-Pong / Loop,
+       bearing & speed sebenar, pilih Titik B terus di peta.
+  * 4) Hanyutan GPS semula jadi & pelaras ketepatan (AppPreferences +
+       MockLocationService ACTION_UPDATE_SETTINGS): accuracy 1/5/10/25m &
+       suis jitter ±3.5m masa nyata.
+  * 5) Sejarah lokasi terkini (HistoryRepository.kt + tab History dalam
+       FavoritesSheet): 10 titik terakhir yang di-mock, lompat pantas, simpan
+       terus ke Favorites, padam satu-satu / kosongkan semua.
+  * 6) Jubin pantas Quick Settings (GeoTestTileService.kt + Manifest): togol
+       Start/Stop lokasi terakhir dari panel tarik-atas Android (serasi
+       Android 14+ PendingIntent collapse).
+  * 7) Backup Export / Import Favorites JSON (FavoritesRepository + SAF
+       CreateDocument/OpenDocument di MainActivity pada Dispatchers.IO).
+  * 8) Butang balik ke GPS sebenar (RealLocationHelper.kt + butang kanan peta).
+  * 9) Sambung semula muat turun HTTP Range Resume (UpdateInstallerHelper +
+       UpdateDownloadService + UpdateModels + UpdateStateStore + UpdaterCard):
+       fail GeoTest-update.meta simpan tag/URL/saiz; HTTP 206 append, 200 mula
+       semula, 416 sah/ulang sekali; fail .part kekal bila batal/putus talian.
+  * 10) Sandaran semakan version.json (UpdateChecker.kt): automatik guna
+        raw.githubusercontent.com/MuzRC/GeoTest/main/version.json jika API
+        Releases terkena 403/429 atau gagal, ikut Build.SUPPORTED_ABIS &
+        versionCode.
+  * 11) Buang material-icons-extended (app/build.gradle.kts) & ganti dengan
+        35 fail ikon vektor XML ringan di res/drawable/ic_*.xml untuk kurangkan
+        saiz DEX dan lajukan binaan CI.
+  * STATUS SEMAKAN ARAHAN #8: LENGKAP & DIPERTINGKAT (skrin padam + dataSync +
+    WakeLock + WifiLock + HTTP Range Resume + auto-install FileProvider elak
+    freeze + sandaran version.json).
 
 [B] SEDANG DILAKSANAKAN (IN PROGRESS)
-- Menunggu pengguna ekstrak GeoTest_Fase8.zip, push ke GitHub melalui Termux,
-  sahkan binaan hijau (APK split arm64-v8a & armeabi-v7a), dan uji butang
-  Remove serta tekan-lama cip terapung pada realme RMX3491.
+- Menunggu pengguna ekstrak GeoTest_Fase9-v2.zip, push ke GitHub melalui Termux,
+  dan sahkan binaan hijau (APK split arm64-v8a & armeabi-v7a) serta ujian semua
+  ciri baharu pada realme RMX3491.
 
 [C] DALAM PERANCANGAN (PLANNED)
-- Semak saiz sebenar GeoTest-v1.0.X-arm64-v8a-signed.apk dan
-  GeoTest-v1.0.X-armeabi-v7a-signed.apk selepas binaan hijau.
-- Jika masih mahu kecilkan lagi (atau jika data telefon perlahan), pilihan
-  seterusnya: tambah sokongan sambung muat turun (HTTP Range resume) dalam
-  UpdateDownloadService.kt dan gantikan material-icons-extended dengan 29 ikon
-  vektor/teras.
+- Banding saiz baharu APK split selepas material-icons-extended dibuang.
+- Ujian lapangan: carian tempat, bulatan geofence, simulasi laluan A->B,
+  Quick Settings Tile, export/import JSON, serta HTTP Range Resume pada
+  muat turun update skrin padam.
 
 ================================================================================
 NOTA FAIL UNTUK SEMAKAN SETERUSNYA (ARAHAN #5)
 ================================================================================
-- Pastikan Fasa 1–7 sudah dipush ke MuzRC/GeoTest sebelum ekstrak Fasa 8.
-- Guna "git pull --rebase origin main" terlebih dahulu kerana bot GitHub
-  Actions sentiasa mengemaskini version.json selepas release baharu.
+- Pastikan Fasa 1–8 sudah berada dalam repositori MuzRC/GeoTest sebelum ekstrak
+  GeoTest_Fase9-v2.zip (fail Fasa 1–8 yang tidak diubah tidak dijana semula).
+- Guna "git pull --rebase origin main" dahulu supaya tiada konflik version.json.
 - Tiada fail tambahan diperlukan daripada pengguna buat masa ini.
 ================================================================================

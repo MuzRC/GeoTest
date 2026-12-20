@@ -27,6 +27,7 @@ import com.muzrc.geotest.data.model.FavoriteLocation
 import com.muzrc.geotest.data.model.GeoPoint
 import com.muzrc.geotest.ui.CameraMoveRequest
 import com.muzrc.geotest.ui.GeoMapStyle
+import com.muzrc.geotest.util.MockLocationHelper
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -36,15 +37,30 @@ import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.FillLayer
+import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
+import org.maplibre.geojson.Polygon
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+
+private const val GEOFENCE_SOURCE_ID = "geotest-geofence-source"
+private const val GEOFENCE_FILL_LAYER_ID = "geotest-geofence-fill-layer"
+private const val GEOFENCE_LINE_LAYER_ID = "geotest-geofence-line-layer"
+
+private const val ROUTE_LINE_SOURCE_ID = "geotest-route-line-source"
+private const val ROUTE_LINE_LAYER_ID = "geotest-route-line-layer"
+private const val ROUTE_B_SOURCE_ID = "geotest-route-b-source"
+private const val ROUTE_B_LAYER_ID = "geotest-route-b-layer"
+private const val ROUTE_B_ICON_ID = "geotest-route-b-icon"
 
 private const val FAV_SOURCE_ID = "geotest-favorites-source"
 private const val FAV_SYMBOL_LAYER_ID = "geotest-favorites-symbol-layer"
@@ -70,6 +86,9 @@ class MapControlHandle {
 @Composable
 fun GeoMapView(
     selectedPoint: GeoPoint,
+    geofenceRadiusMeters: Int,
+    routePointA: GeoPoint?,
+    routePointB: GeoPoint?,
     favorites: List<FavoriteLocation>,
     matchedFavoriteId: String?,
     isMocking: Boolean,
@@ -89,6 +108,9 @@ fun GeoMapView(
     val pixelDensity = density.density
 
     val currentPoint by rememberUpdatedState(selectedPoint)
+    val currentGeofenceRadius by rememberUpdatedState(geofenceRadiusMeters)
+    val currentRouteA by rememberUpdatedState(routePointA)
+    val currentRouteB by rememberUpdatedState(routePointB)
     val currentFavorites by rememberUpdatedState(favorites)
     val currentMatchedFavoriteId by rememberUpdatedState(matchedFavoriteId)
     val currentIsMocking by rememberUpdatedState(isMocking)
@@ -98,15 +120,12 @@ fun GeoMapView(
     val currentOnStyleLoadFailed by rememberUpdatedState(onStyleLoadFailed)
     val currentOnCameraMoveConsumed by rememberUpdatedState(onCameraMoveConsumed)
 
-    // Ensure MapLibre native singleton is initialized on main thread before creating MapView
     remember(context) {
         MapLibre.getInstance(context.applicationContext)
     }
 
     val mapView = remember(context) {
-        MapView(context).apply {
-            onCreate(null)
-        }
+        MapView(context).apply { onCreate(null) }
     }
 
     var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
@@ -115,11 +134,10 @@ fun GeoMapView(
     val currentLoadedStyle by rememberUpdatedState(loadedStyleRef)
     val trackedFavImageIds = remember { mutableSetOf<String>() }
 
-    val topMarginPx = with(density) { 142.dp.roundToPx() }
+    val topMarginPx = with(density) { 188.dp.roundToPx() }
     val bottomMarginPx = with(density) { 216.dp.roundToPx() }
     val sideMarginPx = with(density) { 12.dp.roundToPx() }
 
-    // Wire Android Lifecycle cleanly so MapView resumes and pauses without blank screens
     DisposableEffect(lifecycleOwner, mapView) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -132,19 +150,12 @@ fun GeoMapView(
             }
         }
         val state = lifecycleOwner.lifecycle.currentState
-        if (state.isAtLeast(Lifecycle.State.STARTED)) {
-            mapView.onStart()
-        }
-        if (state.isAtLeast(Lifecycle.State.RESUMED)) {
-            mapView.onResume()
-        }
+        if (state.isAtLeast(Lifecycle.State.STARTED)) mapView.onStart()
+        if (state.isAtLeast(Lifecycle.State.RESUMED)) mapView.onResume()
         lifecycleOwner.lifecycle.addObserver(observer)
 
         val failListener = MapView.OnDidFailLoadingMapListener {
-            // Only flag an error if the active style itself has not loaded yet
-            if (currentLoadedStyle == null) {
-                currentOnStyleLoadFailed()
-            }
+            if (currentLoadedStyle == null) currentOnStyleLoadFailed()
         }
         mapView.addOnDidFailLoadingMapListener(failListener)
 
@@ -159,7 +170,6 @@ fun GeoMapView(
         }
     }
 
-    // Apply map style changes and attach favorite + active pin layers
     LaunchedEffect(mapRef, mapStyle) {
         val map = mapRef ?: return@LaunchedEffect
         if (appliedStyleUri == mapStyle.uri && loadedStyleRef != null) return@LaunchedEffect
@@ -167,7 +177,8 @@ fun GeoMapView(
         loadedStyleRef = null
         map.setStyle(Style.Builder().fromUri(mapStyle.uri)) { style ->
             trackedFavImageIds.clear()
-            installOrUpdatePinLayers(style, currentPoint, currentIsMocking)
+            installOrUpdateGeofenceLayer(style, currentPoint, currentGeofenceRadius, currentIsMocking)
+            installOrUpdateRouteLayers(style, currentRouteA, currentRouteB, pixelDensity)
             installOrUpdateFavoriteMarkers(
                 style = style,
                 favorites = currentFavorites,
@@ -176,18 +187,23 @@ fun GeoMapView(
                 density = pixelDensity,
                 trackedImageIds = trackedFavImageIds
             )
+            installOrUpdatePinLayers(style, currentPoint, currentIsMocking)
             loadedStyleRef = style
             currentOnStyleLoaded()
         }
     }
 
-    // Keep active pin position & color synced with selected point and mocking state
-    LaunchedEffect(loadedStyleRef, selectedPoint.latitude, selectedPoint.longitude, isMocking) {
+    LaunchedEffect(loadedStyleRef, selectedPoint.latitude, selectedPoint.longitude, geofenceRadiusMeters, isMocking) {
         val style = loadedStyleRef ?: return@LaunchedEffect
+        installOrUpdateGeofenceLayer(style, selectedPoint, geofenceRadiusMeters, isMocking)
         installOrUpdatePinLayers(style, selectedPoint, isMocking)
     }
 
-    // Keep floating favorite marker pills synced whenever favorites/selection/mocking change
+    LaunchedEffect(loadedStyleRef, routePointA, routePointB) {
+        val style = loadedStyleRef ?: return@LaunchedEffect
+        installOrUpdateRouteLayers(style, routePointA, routePointB, pixelDensity)
+    }
+
     LaunchedEffect(loadedStyleRef, favorites, matchedFavoriteId, isMocking) {
         val style = loadedStyleRef ?: return@LaunchedEffect
         installOrUpdateFavoriteMarkers(
@@ -200,7 +216,6 @@ fun GeoMapView(
         )
     }
 
-    // Handle one-shot camera jump requests
     LaunchedEffect(mapRef, cameraMoveRequest?.id) {
         val map = mapRef ?: return@LaunchedEffect
         val req = cameraMoveRequest ?: return@LaunchedEffect
@@ -221,7 +236,6 @@ fun GeoMapView(
                 getMapAsync { map ->
                     mapRef = map
                     mapControlHandle.map = map
-
                     map.uiSettings.apply {
                         isRotateGesturesEnabled = true
                         isTiltGesturesEnabled = false
@@ -232,14 +246,11 @@ fun GeoMapView(
                         isLogoEnabled = true
                         setLogoMargins(sideMarginPx, sideMarginPx, sideMarginPx, bottomMarginPx)
                     }
-
                     map.cameraPosition = CameraPosition.Builder()
                         .target(LatLng(currentPoint.latitude, currentPoint.longitude))
                         .zoom(14.5)
                         .build()
-
                     map.addOnMapClickListener { latLng ->
-                        // Prioritize tapping a floating favorite badge directly on the map
                         val screenPoint = map.projection.toScreenLocation(latLng)
                         val hits = try {
                             map.queryRenderedFeatures(screenPoint, FAV_SYMBOL_LAYER_ID)
@@ -260,13 +271,132 @@ fun GeoMapView(
     )
 }
 
-private fun installOrUpdatePinLayers(
+private fun installOrUpdateGeofenceLayer(
     style: Style,
-    point: GeoPoint,
+    center: GeoPoint,
+    radiusMeters: Int,
     isMocking: Boolean
 ) {
-    val geoJsonPoint = Point.fromLngLat(point.longitude, point.latitude)
-    val feature = Feature.fromGeometry(geoJsonPoint)
+    val collection = if (radiusMeters > 0) {
+        val steps = 64
+        val ring = ArrayList<Point>(steps + 1)
+        for (i in 0..steps) {
+            val angle = (2.0 * PI * i) / steps
+            val (lat, lng) = MockLocationHelper.offsetPoint(
+                center.latitude,
+                center.longitude,
+                radiusMeters.toDouble(),
+                angle
+            )
+            ring.add(Point.fromLngLat(lng, lat))
+        }
+        FeatureCollection.fromFeature(Feature.fromGeometry(Polygon.fromLngLats(listOf(ring))))
+    } else {
+        FeatureCollection.fromFeatures(emptyList())
+    }
+
+    val existingSource = style.getSourceAs<GeoJsonSource>(GEOFENCE_SOURCE_ID)
+    if (existingSource == null) {
+        style.addSource(GeoJsonSource(GEOFENCE_SOURCE_ID, collection))
+    } else {
+        existingSource.setGeoJson(collection)
+    }
+
+    val ringColor = if (isMocking) "#10B981" else "#0EA5E9"
+    val fillLayer = style.getLayerAs<FillLayer>(GEOFENCE_FILL_LAYER_ID)
+    if (fillLayer == null) {
+        style.addLayer(
+            FillLayer(GEOFENCE_FILL_LAYER_ID, GEOFENCE_SOURCE_ID).withProperties(
+                PropertyFactory.fillColor(ringColor),
+                PropertyFactory.fillOpacity(0.14f)
+            )
+        )
+    } else {
+        fillLayer.setProperties(PropertyFactory.fillColor(ringColor))
+    }
+
+    val lineLayer = style.getLayerAs<LineLayer>(GEOFENCE_LINE_LAYER_ID)
+    if (lineLayer == null) {
+        style.addLayer(
+            LineLayer(GEOFENCE_LINE_LAYER_ID, GEOFENCE_SOURCE_ID).withProperties(
+                PropertyFactory.lineColor(ringColor),
+                PropertyFactory.lineWidth(2.2f),
+                PropertyFactory.lineOpacity(0.85f),
+                PropertyFactory.lineDasharray(arrayOf(2.5f, 2f))
+            )
+        )
+    } else {
+        lineLayer.setProperties(PropertyFactory.lineColor(ringColor))
+    }
+}
+
+private fun installOrUpdateRouteLayers(
+    style: Style,
+    pointA: GeoPoint?,
+    pointB: GeoPoint?,
+    density: Float
+) {
+    val lineCollection = if (pointA != null && pointB != null) {
+        val line = LineString.fromLngLats(
+            listOf(
+                Point.fromLngLat(pointA.longitude, pointA.latitude),
+                Point.fromLngLat(pointB.longitude, pointB.latitude)
+            )
+        )
+        FeatureCollection.fromFeature(Feature.fromGeometry(line))
+    } else {
+        FeatureCollection.fromFeatures(emptyList())
+    }
+
+    val lineSource = style.getSourceAs<GeoJsonSource>(ROUTE_LINE_SOURCE_ID)
+    if (lineSource == null) {
+        style.addSource(GeoJsonSource(ROUTE_LINE_SOURCE_ID, lineCollection))
+    } else {
+        lineSource.setGeoJson(lineCollection)
+    }
+
+    if (style.getLayerAs<LineLayer>(ROUTE_LINE_LAYER_ID) == null) {
+        style.addLayer(
+            LineLayer(ROUTE_LINE_LAYER_ID, ROUTE_LINE_SOURCE_ID).withProperties(
+                PropertyFactory.lineColor("#F59E0B"),
+                PropertyFactory.lineWidth(4f),
+                PropertyFactory.lineOpacity(0.92f),
+                PropertyFactory.lineDasharray(arrayOf(2f, 1.5f))
+            )
+        )
+    }
+
+    val bCollection = if (pointB != null) {
+        FeatureCollection.fromFeature(Feature.fromGeometry(Point.fromLngLat(pointB.longitude, pointB.latitude)))
+    } else {
+        FeatureCollection.fromFeatures(emptyList())
+    }
+
+    if (style.getImage(ROUTE_B_ICON_ID) == null) {
+        style.addImage(ROUTE_B_ICON_ID, createRouteBBitmap(density))
+    }
+
+    val bSource = style.getSourceAs<GeoJsonSource>(ROUTE_B_SOURCE_ID)
+    if (bSource == null) {
+        style.addSource(GeoJsonSource(ROUTE_B_SOURCE_ID, bCollection))
+    } else {
+        bSource.setGeoJson(bCollection)
+    }
+
+    if (style.getLayerAs<SymbolLayer>(ROUTE_B_LAYER_ID) == null) {
+        style.addLayer(
+            SymbolLayer(ROUTE_B_LAYER_ID, ROUTE_B_SOURCE_ID).withProperties(
+                PropertyFactory.iconImage(ROUTE_B_ICON_ID),
+                PropertyFactory.iconAnchor(Property.ICON_ANCHOR_CENTER),
+                PropertyFactory.iconAllowOverlap(true),
+                PropertyFactory.iconIgnorePlacement(true)
+            )
+        )
+    }
+}
+
+private fun installOrUpdatePinLayers(style: Style, point: GeoPoint, isMocking: Boolean) {
+    val feature = Feature.fromGeometry(Point.fromLngLat(point.longitude, point.latitude))
     val existingSource = style.getSourceAs<GeoJsonSource>(PIN_SOURCE_ID)
     if (existingSource == null) {
         style.addSource(GeoJsonSource(PIN_SOURCE_ID, feature))
@@ -305,9 +435,7 @@ private fun installOrUpdatePinLayers(
             )
         )
     } else {
-        coreLayer.setProperties(
-            PropertyFactory.circleColor(coreColor)
-        )
+        coreLayer.setProperties(PropertyFactory.circleColor(coreColor))
     }
 }
 
@@ -334,12 +462,7 @@ private fun installOrUpdateFavoriteMarkers(
         activeImageIds.add(imageId)
 
         if (style.getImage(imageId) == null) {
-            val bitmap = createFavoriteBadgeBitmap(
-                label = fav.name,
-                variant = badgeVariant,
-                density = density
-            )
-            style.addImage(imageId, bitmap)
+            style.addImage(imageId, createFavoriteBadgeBitmap(fav.name, badgeVariant, density))
             trackedImageIds.add(imageId)
         }
 
@@ -349,7 +472,6 @@ private fun installOrUpdateFavoriteMarkers(
         features.add(feature)
     }
 
-    // Remove obsolete marker bitmaps from style texture cache
     val staleIds = trackedImageIds.filterNot { it in activeImageIds }
     for (stale in staleIds) {
         try {
@@ -380,11 +502,34 @@ private fun installOrUpdateFavoriteMarkers(
     }
 }
 
-private fun createFavoriteBadgeBitmap(
-    label: String,
-    variant: String,
-    density: Float
-): Bitmap {
+private fun createRouteBBitmap(density: Float): Bitmap {
+    val size = (28f * density).toInt().coerceAtLeast(24)
+    val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    val r = size / 2f
+    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.parseColor("#F59E0B")
+        style = Paint.Style.FILL
+    }
+    val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.WHITE
+        style = Paint.Style.STROKE
+        strokeWidth = 2.5f * density
+    }
+    canvas.drawCircle(r, r, r - 2f * density, fill)
+    canvas.drawCircle(r, r, r - 2f * density, stroke)
+    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.parseColor("#0F172A")
+        textSize = 13f * density
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    }
+    val fm = textPaint.fontMetrics
+    canvas.drawText("B", r, r - (fm.ascent + fm.descent) / 2f, textPaint)
+    return bmp
+}
+
+private fun createFavoriteBadgeBitmap(label: String, variant: String, density: Float): Bitmap {
     val cleanName = if (label.length > 18) label.take(17).trimEnd() + "…" else label
     val padH = 9f * density
     val padV = 5f * density
@@ -414,7 +559,6 @@ private fun createFavoriteBadgeBitmap(
 
     val bitmap = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-
     val pillRect = RectF(margin, margin, margin + pillW, margin + pillH)
     val centerX = pillRect.centerX()
 
@@ -435,7 +579,6 @@ private fun createFavoriteBadgeBitmap(
         strokeWidth = borderW
     }
 
-    // Bubble + downward pointer triangle
     val pointerPath = Path().apply {
         moveTo(centerX - pointerHalfW, pillRect.bottom - borderW)
         lineTo(centerX + pointerHalfW, pillRect.bottom - borderW)
@@ -446,7 +589,6 @@ private fun createFavoriteBadgeBitmap(
     canvas.drawRoundRect(pillRect, cornerRadius, cornerRadius, bgPaint)
     canvas.drawRoundRect(pillRect, cornerRadius, cornerRadius, strokePaint)
 
-    // Star icon inside left side of pill
     val starCx = pillRect.left + padH + starRadius
     val starCy = pillRect.centerY()
     val starPath = buildStarPath(starCx, starCy, starRadius, starRadius * 0.48f)
@@ -456,20 +598,13 @@ private fun createFavoriteBadgeBitmap(
     }
     canvas.drawPath(starPath, starPaint)
 
-    // Favorite label text
     val textX = starCx + starRadius + gap
     val textBaseline = pillRect.centerY() - (fontMetrics.ascent + fontMetrics.descent) / 2f
     canvas.drawText(cleanName, textX, textBaseline, textPaint)
-
     return bitmap
 }
 
-private fun buildStarPath(
-    cx: Float,
-    cy: Float,
-    outerR: Float,
-    innerR: Float
-): Path {
+private fun buildStarPath(cx: Float, cy: Float, outerR: Float, innerR: Float): Path {
     val path = Path()
     val points = 5
     var angle = -Math.PI / 2.0

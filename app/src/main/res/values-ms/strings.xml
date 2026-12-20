@@ -3,10 +3,10 @@
     <string name="app_name">GeoTest</string>
     <string name="app_tagline">Penguji Lokasi GPS Palsu</string>
     <string name="phase1_ready_title">Asas GeoTest Sedia</string>
-    <string name="phase1_ready_body">Persediaan projek Fasa 1 selesai. Enjin GPS palsu dwi-sumber, antaramuka MapLibre, Lokasi Kegemaran, dan kemas kini manual skrin padam akan ditambah dalam fasa seterusnya.</string>
+    <string name="phase1_ready_body">Persediaan projek Fasa 1 selesai.</string>
     <string name="version_label">Versi %1$s</string>
 
-    <!-- Fasa 2: Servis & Notifikasi Mock GPS -->
+    <!-- Servis & Notifikasi Mock GPS -->
     <string name="notif_channel_mock_name">Mock GPS Aktif</string>
     <string name="notif_channel_mock_desc">Dipaparkan semasa GeoTest sedang menukar lokasi peranti.</string>
     <string name="mock_notif_title">Mock GPS Aktif</string>
@@ -16,7 +16,11 @@
     <string name="mock_notif_starting">Menyediakan sumber mock GPS…</string>
     <string name="mock_notif_action_stop">Henti</string>
 
-    <!-- Fasa 3: Antaramuka Utama & Status -->
+    <!-- Jubin Pantas -->
+    <string name="qs_tile_label">GeoTest</string>
+    <string name="qs_tile_subtitle_idle">Ketik untuk mula</string>
+
+    <!-- Antaramuka Utama & Status -->
     <string name="status_idle">Sedia</string>
     <string name="status_mocking">Aktif</string>
     <string name="status_starting">Memulakan…</string>
@@ -37,10 +41,49 @@
     <string name="cd_pin_favorite">Semat pada bar terapung</string>
     <string name="cd_remove_favorite">Buang lokasi disimpan</string>
     <string name="cd_center_pin">Pusatkan ke pin</string>
+    <string name="cd_real_gps">Balik ke GPS sebenar</string>
+    <string name="cd_route_sim">Simulasi laluan A ke B</string>
     <string name="cd_map_style">Tukar gaya peta</string>
     <string name="cd_zoom_in">Zum masuk</string>
     <string name="cd_zoom_out">Zum keluar</string>
     <string name="cd_close">Tutup</string>
+
+    <!-- Carian Tempat -->
+    <string name="search_dialog_title">Cari Lokasi</string>
+    <string name="search_bar_hint">Cari nama tempat atau koordinat…</string>
+    <string name="search_hint_examples">Cuba \"Beaufort\", \"KKIA\", \"Ninso\" atau tampal \"5.345, 115.744\".</string>
+    <string name="search_loading">Mencari di peta…</string>
+    <string name="search_no_results">Tiada tempat sepadan dijumpai.</string>
+    <string name="search_error">Carian gagal. Semak sambungan internet anda.</string>
+    <string name="action_search">Cari</string>
+
+    <!-- Simulasi Laluan -->
+    <string name="route_dialog_title">Simulasi Laluan (A → B)</string>
+    <string name="route_label_short">Laluan</string>
+    <string name="route_point_a_label">Mula (Titik A — Pin Semasa)</string>
+    <string name="route_point_b_label">Destinasi (Titik B)</string>
+    <string name="route_pick_b_map">Pilih Titik B di Peta</string>
+    <string name="route_pick_b_banner">Ketik mana-mana di peta untuk tetapkan Destinasi (Titik B)</string>
+    <string name="route_pick_b_fav">Atau pilih dari Kegemaran:</string>
+    <string name="route_distance_eta">Jarak: %1$s · Anggaran %2$s</string>
+    <string name="route_speed_label">Kelajuan Pergerakan</string>
+    <string name="route_speed_walk">Jalan 5</string>
+    <string name="route_speed_city">Bandar 30</string>
+    <string name="route_speed_drive">Pandu 50</string>
+    <string name="route_speed_highway">80 km/j</string>
+    <string name="route_mode_label">Apabila Sampai Titik B</string>
+    <string name="route_mode_stop">Tahan di B</string>
+    <string name="route_mode_ping_pong">Ulang-Alik</string>
+    <string name="route_mode_loop">Pusingan</string>
+    <string name="route_err_need_b">Sila masukkan atau pilih destinasi (Titik B) yang sah.</string>
+    <string name="route_btn_start">Mula Laluan</string>
+    <string name="route_notif_title">Laluan %1$d%%</string>
+    <string name="route_notif_arrived">Sampai di destinasi</string>
+    <string name="route_banner_progress">Bergerak: %1$d%% · baki %2$s</string>
+
+    <!-- Toast GPS Sebenar -->
+    <string name="toast_real_gps_stop_first">Hentikan Mock dahulu untuk balik ke GPS sebenar.</string>
+    <string name="toast_real_gps_unavailable">Lokasi GPS sebenar tidak tersedia buat masa ini.</string>
 
     <!-- Tindakan -->
     <string name="action_start_mock">Mula Mock</string>
@@ -56,6 +99,8 @@
     <string name="action_delete">Padam</string>
     <string name="action_remove">Buang</string>
     <string name="action_remove_all">Buang Semua</string>
+    <string name="action_export_json">Eksport JSON</string>
+    <string name="action_import_json">Import JSON</string>
     <string name="action_grant">Benarkan</string>
     <string name="action_open_dev">Buka Tetapan</string>
     <string name="action_retry">Cuba Lagi</string>
@@ -75,7 +120,7 @@
 
     <!-- Dialog Koordinat Manual -->
     <string name="dialog_manual_title">Taip Koordinat</string>
-    <string name="dialog_manual_hint">Tampal "lat, lng" dari papan keratan atau taip latitud dan longitud secara manual.</string>
+    <string name="dialog_manual_hint">Tampal \"lat, lng\" dari papan keratan atau taip latitud dan longitud secara manual.</string>
     <string name="field_paste_coords">Tampal pantas (lat, lng)</string>
     <string name="field_latitude">Latitud (-90 hingga 90)</string>
     <string name="field_longitude">Longitud (-180 hingga 180)</string>
@@ -83,12 +128,17 @@
     <string name="manual_preview_valid">Sah: %1$s</string>
     <string name="manual_save_as_favorite">Simpan juga ke Kegemaran</string>
 
-    <!-- Lokasi Kegemaran -->
+    <!-- Lokasi Kegemaran & Sejarah -->
+    <string name="tab_saved">Disimpan</string>
+    <string name="tab_history">Sejarah</string>
     <string name="fav_sheet_title">Lokasi Kegemaran</string>
+    <string name="history_sheet_title">Sejarah Terkini</string>
     <string name="fav_pin_hint">Ketik bintang untuk semat sehingga %2$d lokasi pada bar peta (%1$d/%2$d disemat)</string>
     <string name="fav_search_hint">Cari lokasi disimpan…</string>
     <string name="fav_empty_title">Belum ada lokasi disimpan</string>
     <string name="fav_empty_body">Letak pin di peta dan tekan Simpan untuk akses pantas nanti.</string>
+    <string name="history_empty_title">Belum ada sejarah lokasi</string>
+    <string name="history_empty_body">10 lokasi terakhir yang di-mock muncul automatik di sini.</string>
     <string name="fav_no_matches">Tiada lokasi sepadan dijumpai.</string>
     <string name="dialog_save_fav_title">Simpan Kegemaran</string>
     <string name="dialog_rename_fav_title">Tukar Nama Lokasi</string>
@@ -102,16 +152,29 @@
     <string name="dialog_clear_favs_title">Buang Semua Lokasi Disimpan?</string>
     <string name="dialog_clear_favs_body">Buang kesemua %1$d lokasi disimpan daripada peranti ini?</string>
     <string name="toast_favs_cleared">Semua lokasi disimpan dibuang</string>
+    <string name="toast_export_ok">%1$d kegemaran dieksport</string>
+    <string name="toast_export_failed">Gagal mengeksport sandaran JSON.</string>
+    <string name="toast_import_ok">%1$d kegemaran baharu diimport</string>
+    <string name="toast_import_failed">Fail JSON tidak sah atau gagal dibaca.</string>
 
     <!-- Helaian Tetapan -->
     <string name="settings_title">Tetapan</string>
     <string name="settings_section_language">Bahasa</string>
+    <string name="settings_section_geofence">Bulatan Radius Safe Zone</string>
+    <string name="settings_geofence_desc">Papar bulatan sempadan keliling pin untuk uji zon selamat.</string>
+    <string name="geofence_off">Tutup</string>
+    <string name="geofence_100m">100m</string>
+    <string name="geofence_250m">250m</string>
+    <string name="geofence_500m">500m</string>
+    <string name="geofence_1km">1km</string>
     <string name="settings_section_interval">Sela Kemas Kini GPS</string>
-    <string name="settings_interval_desc">Kekerapan koordinat palsu dihantar semasa aktif.</string>
     <string name="interval_500ms">0.5s</string>
     <string name="interval_1s">1s</string>
     <string name="interval_2s">2s</string>
     <string name="interval_5s">5s</string>
+    <string name="settings_accuracy_label">Ketepatan GPS Dilapor</string>
+    <string name="settings_jitter_title">Hanyutan GPS Semula Jadi (±3.5m)</string>
+    <string name="settings_jitter_desc">Tambah gerakan kecil rawak supaya nampak lebih semula jadi.</string>
     <string name="settings_section_map">Gaya Peta</string>
     <string name="map_style_liberty">Liberty</string>
     <string name="map_style_voyager">Voyager</string>
@@ -127,16 +190,17 @@
     <string name="btn_check_updates">Semak Kemas Kini</string>
     <string name="btn_check_again">Semak Semula</string>
     <string name="btn_download_install">Muat Turun &amp; Pasang</string>
+    <string name="btn_resume_download">Sambung Muat Turun</string>
     <string name="btn_install_now">Pasang Sekarang</string>
     <string name="btn_allow_install">Benarkan Pasang</string>
 
-    <!-- Fasa 4: Kemas Kini Manual Dalam Aplikasi -->
+    <!-- Kemas Kini Manual Dalam Aplikasi -->
     <string name="notif_channel_update_download_name">Muat Turun Kemas Kini</string>
     <string name="notif_channel_update_download_desc">Memaparkan kemajuan muat turun kemas kini GeoTest.</string>
     <string name="notif_channel_update_ready_name">Kemas Kini Sedia</string>
     <string name="notif_channel_update_ready_desc">Memberitahu apabila fail APK GeoTest sedia dipasang.</string>
-    <string name="updater_idle_desc">Semak GitHub Releases secara manual untuk APK terkini. Muat turun kekal berjalan walaupun skrin padam.</string>
-    <string name="update_checking">Menyemak GitHub Releases…</string>
+    <string name="updater_idle_desc">Semak GitHub Releases (dengan sandaran version.json). Sokong muat turun skrin padam &amp; sambung semula.</string>
+    <string name="update_checking">Menyemak kemas kini…</string>
     <string name="update_up_to_date">GeoTest v%1$s sudah versi terkini.</string>
     <string name="update_no_releases">Belum ada keluaran (release) diterbitkan di GitHub.</string>
     <string name="update_available_title">Kemas kini baharu tersedia: %1$s</string>
@@ -145,7 +209,9 @@
     <string name="update_banner_downloading">Memuat turun kemas kini: %1$d%%</string>
     <string name="update_verifying">Mengesahkan integriti APK…</string>
     <string name="update_cancelled">Muat turun dibatalkan.</string>
-    <string name="update_perm_needed_body">Benarkan "Pasang aplikasi tidak dikenali" untuk GeoTest bagi melengkapkan pemasangan.</string>
+    <string name="update_cancelled_resumable">Dijeda pada %1$s. Tekan Sambung untuk teruskan.</string>
+    <string name="update_resume_available">Fail separa disimpan: %1$s sedia disambung.</string>
+    <string name="update_perm_needed_body">Benarkan \"Pasang aplikasi tidak dikenali\" untuk GeoTest bagi melengkapkan pemasangan.</string>
     <string name="update_ready_body">Kemas kini %1$s selesai dimuat turun dan sedia dipasang.</string>
     <string name="update_notif_downloading_title">Memuat turun GeoTest %1$s</string>
     <string name="update_notif_progress">%1$s / %2$s (%3$d%%)</string>
@@ -155,11 +221,11 @@
     <string name="update_notif_perm_needed">Ketik untuk benarkan pemasangan dan lengkapkan kemas kini GeoTest.</string>
     <string name="update_notif_failed_title">Kemas Kini GeoTest %1$s Gagal</string>
     <string name="update_err_network">Gagal menghubungi GitHub. Semak sambungan internet anda.</string>
-    <string name="update_err_download">Muat turun gagal. Sila cuba lagi.</string>
+    <string name="update_err_download">Muat turun gagal. Tekan Sambung atau Cuba Lagi.</string>
     <string name="update_err_rate_limit">Had API GitHub dicapai. Cuba lagi sebentar lagi.</string>
-    <string name="update_err_no_apk">Release terkini tiada fail APK dilampirkan.</string>
+    <string name="update_err_no_apk">Release terkini tiada fail APK untuk telefon ini.</string>
     <string name="update_err_invalid_apk">Fail APK yang dimuat turun gagal pengesahan integriti.</string>
     <string name="update_err_storage">Ruang storan tidak mencukupi untuk menyimpan APK.</string>
-    <string name="update_err_timeout">Muat turun melebihi had masa. Tekan Cuba Lagi.</string>
+    <string name="update_err_timeout">Muat turun melebihi had masa. Tekan Sambung untuk teruskan.</string>
     <string name="update_err_install_launch">Gagal membuka pemasang secara automatik. Tekan Pasang Sekarang.</string>
 </resources>

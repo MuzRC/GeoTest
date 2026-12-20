@@ -3,6 +3,7 @@ package com.muzrc.geotest.service
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -14,6 +15,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
+import android.service.quicksettings.TileService
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
@@ -25,6 +27,8 @@ import com.muzrc.geotest.data.local.AppPreferences
 import com.muzrc.geotest.data.model.GeoPoint
 import com.muzrc.geotest.data.model.MockError
 import com.muzrc.geotest.data.model.MockLocationState
+import com.muzrc.geotest.data.model.RouteConfig
+import com.muzrc.geotest.data.model.RouteLoopMode
 import com.muzrc.geotest.state.MockStateStore
 import com.muzrc.geotest.util.LocaleHelper
 import com.muzrc.geotest.util.MockLocationHelper
@@ -34,6 +38,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -41,6 +46,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.PI
+import kotlin.random.Random
 
 class MockLocationService : Service() {
 
@@ -62,13 +69,25 @@ class MockLocationService : Service() {
     private var currentPoint: GeoPoint? = null
 
     @Volatile
+    private var activeRoute: RouteConfig? = null
+
+    @Volatile
     private var currentIntervalMs: Long = MockLocationState.DEFAULT_INTERVAL_MS
+
+    @Volatile
+    private var currentAccuracyMeters: Float = MockLocationState.DEFAULT_ACCURACY_METERS
+
+    @Volatile
+    private var currentJitterEnabled: Boolean = false
 
     override fun onCreate() {
         super.onCreate()
         locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
         appPreferences = AppPreferences(this)
+        currentIntervalMs = appPreferences.getIntervalMs()
+        currentAccuracyMeters = appPreferences.getAccuracyMeters()
+        currentJitterEnabled = appPreferences.isJitterEnabled()
         NotificationChannels.createMockLocationChannel(this)
     }
 
@@ -81,82 +100,151 @@ class MockLocationService : Service() {
                 return START_NOT_STICKY
             }
 
+            ACTION_UPDATE_SETTINGS -> {
+                val interval = intent.getLongExtra(EXTRA_INTERVAL_MS, currentIntervalMs)
+                    .coerceIn(MockLocationState.MIN_INTERVAL_MS, MockLocationState.MAX_INTERVAL_MS)
+                val accuracy = intent.getFloatExtra(EXTRA_ACCURACY, currentAccuracyMeters)
+                    .coerceIn(0.5f, 100f)
+                val jitter = intent.getBooleanExtra(EXTRA_JITTER_ENABLED, currentJitterEnabled)
+                currentIntervalMs = interval
+                currentAccuracyMeters = accuracy
+                currentJitterEnabled = jitter
+                appPreferences.setIntervalMs(interval)
+                appPreferences.setAccuracyMeters(accuracy)
+                appPreferences.setJitterEnabled(jitter)
+                MockStateStore.updateLiveSettings(interval, accuracy, jitter)
+                return if (currentPoint != null) START_REDELIVER_INTENT else START_NOT_STICKY
+            }
+
             ACTION_UPDATE_LOCATION -> {
                 val updatedPoint = extractGeoPoint(intent)
                 if (updatedPoint == null) {
                     return if (currentPoint != null) START_REDELIVER_INTENT else START_NOT_STICKY
                 }
+                activeRoute = null
                 currentPoint = updatedPoint
+                currentAccuracyMeters = intent.getFloatExtra(EXTRA_ACCURACY, currentAccuracyMeters)
+                    .coerceIn(0.5f, 100f)
+                currentJitterEnabled = intent.getBooleanExtra(EXTRA_JITTER_ENABLED, currentJitterEnabled)
                 appPreferences.saveLastPoint(updatedPoint)
                 MockStateStore.updateTargetPoint(updatedPoint)
-                if (injectionJob?.isActive == true) {
-                    serviceScope.launch {
-                        injectCurrentPointSafely(updatedPoint)
-                    }
-                    return START_REDELIVER_INTENT
-                } else {
-                    return startMockingSession(updatedPoint, currentIntervalMs)
+                return startMockingSession(
+                    point = updatedPoint,
+                    intervalMs = currentIntervalMs,
+                    accuracyMeters = currentAccuracyMeters,
+                    jitterEnabled = currentJitterEnabled,
+                    route = null
+                )
+            }
+
+            ACTION_START_ROUTE -> {
+                val route = extractRouteConfig(intent)
+                if (route == null) {
+                    MockStateStore.setError(MockError.INVALID_COORDINATES)
+                    stopSelf()
+                    return START_NOT_STICKY
                 }
+                val interval = intent.getLongExtra(EXTRA_INTERVAL_MS, appPreferences.getIntervalMs())
+                    .coerceIn(MockLocationState.MIN_INTERVAL_MS, MockLocationState.MAX_INTERVAL_MS)
+                val accuracy = intent.getFloatExtra(EXTRA_ACCURACY, appPreferences.getAccuracyMeters())
+                    .coerceIn(0.5f, 100f)
+                val jitter = intent.getBooleanExtra(EXTRA_JITTER_ENABLED, appPreferences.isJitterEnabled())
+                return startMockingSession(
+                    point = route.pointA,
+                    intervalMs = interval,
+                    accuracyMeters = accuracy,
+                    jitterEnabled = jitter,
+                    route = route
+                )
             }
 
             ACTION_START -> {
                 val point = extractGeoPoint(intent)
-                val interval = intent.getLongExtra(
-                    EXTRA_INTERVAL_MS,
-                    appPreferences.getIntervalMs()
-                ).coerceIn(
-                    MockLocationState.MIN_INTERVAL_MS,
-                    MockLocationState.MAX_INTERVAL_MS
-                )
+                val interval = intent.getLongExtra(EXTRA_INTERVAL_MS, appPreferences.getIntervalMs())
+                    .coerceIn(MockLocationState.MIN_INTERVAL_MS, MockLocationState.MAX_INTERVAL_MS)
+                val accuracy = intent.getFloatExtra(EXTRA_ACCURACY, appPreferences.getAccuracyMeters())
+                    .coerceIn(0.5f, 100f)
+                val jitter = intent.getBooleanExtra(EXTRA_JITTER_ENABLED, appPreferences.isJitterEnabled())
                 if (point == null) {
                     MockStateStore.setError(MockError.INVALID_COORDINATES)
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                return startMockingSession(point, interval)
+                return startMockingSession(
+                    point = point,
+                    intervalMs = interval,
+                    accuracyMeters = accuracy,
+                    jitterEnabled = jitter,
+                    route = null
+                )
             }
 
             else -> {
-                // Defensive recovery if system redelivers null intent
                 val fallbackPoint = currentPoint ?: appPreferences.getLastPoint()
                 if (fallbackPoint == null) {
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                return startMockingSession(fallbackPoint, appPreferences.getIntervalMs())
+                return startMockingSession(
+                    point = fallbackPoint,
+                    intervalMs = appPreferences.getIntervalMs(),
+                    accuracyMeters = appPreferences.getAccuracyMeters(),
+                    jitterEnabled = appPreferences.isJitterEnabled(),
+                    route = null
+                )
             }
         }
     }
 
-    private fun startMockingSession(point: GeoPoint, intervalMs: Long): Int {
+    private fun startMockingSession(
+        point: GeoPoint,
+        intervalMs: Long,
+        accuracyMeters: Float,
+        jitterEnabled: Boolean,
+        route: RouteConfig?
+    ): Int {
         isStopping.set(false)
+        activeRoute = route
         currentPoint = point
         currentIntervalMs = intervalMs
+        currentAccuracyMeters = accuracyMeters
+        currentJitterEnabled = jitterEnabled
         appPreferences.saveLastPoint(point)
         appPreferences.setIntervalMs(intervalMs)
+        appPreferences.setAccuracyMeters(accuracyMeters)
+        appPreferences.setJitterEnabled(jitterEnabled)
 
-        // Immediately promote to foreground to satisfy Android 12–15 startForeground contract
-        val initialNotif = buildNotification(point, emptySet(), isStarting = true)
+        val initialNotif = buildNotification(
+            point = point,
+            providers = emptySet(),
+            isStarting = true,
+            routeProgress = if (route != null) 0f else null,
+            routeArrived = false
+        )
         if (!promoteToForeground(initialNotif)) {
             MockStateStore.setError(MockError.SERVICE_START_FAILED, "Foreground service rejected")
+            requestTileRefresh()
             stopSelf()
             return START_NOT_STICKY
         }
 
         if (!MockLocationHelper.hasLocationPermission(this)) {
             MockStateStore.setError(MockError.LOCATION_PERMISSION_MISSING)
+            requestTileRefresh()
             stopSelfCleanly()
             return START_NOT_STICKY
         }
 
         if (!MockLocationHelper.isMockLocationAppSelected(this)) {
             MockStateStore.setError(MockError.MOCK_APP_NOT_SELECTED)
+            requestTileRefresh()
             stopSelfCleanly()
             return START_NOT_STICKY
         }
 
         acquireWakeLock()
-        MockStateStore.setStarting(point, intervalMs)
+        MockStateStore.setStarting(point, intervalMs, accuracyMeters, jitterEnabled, route)
+        requestTileRefresh()
 
         injectionJob?.cancel()
         injectionJob = serviceScope.launch {
@@ -168,43 +256,228 @@ class MockLocationService : Service() {
                     MockError.PROVIDER_ERROR
                 }
                 MockStateStore.setError(errorType, initResult.lastErrorMessage)
+                requestTileRefresh()
                 stopMockingSessionInternal()
                 return@launch
             }
 
-            var lastNotifiedProviders = emptySet<String>()
-            var lastNotifiedPoint: GeoPoint? = null
-
-            while (isActive && !isStopping.get()) {
-                val target = currentPoint ?: break
-                val injectedProviders = injectIntoProviders(target)
-                if (injectedProviders.isEmpty()) {
-                    MockStateStore.setError(MockError.PROVIDER_ERROR, "No mock providers accepted location")
-                    stopMockingSessionInternal()
-                    return@launch
-                }
-
-                MockStateStore.markInjected(target, injectedProviders, currentIntervalMs)
-                if (injectedProviders != lastNotifiedProviders || target != lastNotifiedPoint) {
-                    updateNotification(buildNotification(target, injectedProviders, isStarting = false))
-                    lastNotifiedProviders = injectedProviders
-                    lastNotifiedPoint = target
-                }
-
-                delay(currentIntervalMs)
+            if (route == null) {
+                runStaticLoop()
+            } else {
+                runRouteLoop(route)
             }
         }
 
         return START_REDELIVER_INTENT
     }
 
-    private suspend fun injectCurrentPointSafely(point: GeoPoint) {
-        if (isStopping.get()) return
-        val injectedProviders = injectIntoProviders(point)
-        if (injectedProviders.isNotEmpty()) {
-            MockStateStore.markInjected(point, injectedProviders, currentIntervalMs)
-            updateNotification(buildNotification(point, injectedProviders, isStarting = false))
+    private suspend fun runStaticLoop() = coroutineScope {
+        var lastNotifiedProviders = emptySet<String>()
+        var lastNotifiedPoint: GeoPoint? = null
+
+        while (isActive && !isStopping.get()) {
+            val baseTarget = currentPoint ?: break
+            val (lat, lng, effAcc) = applyDriftIfEnabled(
+                baseTarget.latitude,
+                baseTarget.longitude,
+                currentAccuracyMeters,
+                currentJitterEnabled
+            )
+            val injected = injectIntoProviders(
+                latitude = lat,
+                longitude = lng,
+                altitude = baseTarget.altitude,
+                accuracy = effAcc,
+                speedMps = 0.0f,
+                bearingDeg = 0.0f
+            )
+            if (injected.isEmpty()) {
+                MockStateStore.setError(MockError.PROVIDER_ERROR, "No mock providers accepted location")
+                requestTileRefresh()
+                stopMockingSessionInternal()
+                return@coroutineScope
+            }
+
+            MockStateStore.markInjected(
+                point = baseTarget,
+                providers = injected,
+                intervalMs = currentIntervalMs,
+                accuracyMeters = currentAccuracyMeters,
+                jitterEnabled = currentJitterEnabled,
+                isRouteActive = false
+            )
+
+            if (injected != lastNotifiedProviders || baseTarget != lastNotifiedPoint) {
+                updateNotification(buildNotification(baseTarget, injected, isStarting = false))
+                lastNotifiedProviders = injected
+                lastNotifiedPoint = baseTarget
+                requestTileRefresh()
+            }
+
+            delay(currentIntervalMs)
         }
+    }
+
+    private suspend fun runRouteLoop(route: RouteConfig) = coroutineScope {
+        val totalDistance = MockLocationHelper.haversineMeters(
+            route.pointA.latitude,
+            route.pointA.longitude,
+            route.pointB.latitude,
+            route.pointB.longitude
+        )
+        if (totalDistance < 1.0) {
+            currentPoint = route.pointB
+            activeRoute = null
+            runStaticLoop()
+            return@coroutineScope
+        }
+
+        val speedMps = (route.speedKmh / 3.6).toFloat().coerceAtLeast(0.5f)
+        var traveled = 0.0
+        var forward = true
+        var arrived = false
+        var lastTickMs = SystemClock.elapsedRealtime()
+        var lastNotifyMs = 0L
+        var lastBearing = MockLocationHelper.bearingDegrees(
+            route.pointA.latitude,
+            route.pointA.longitude,
+            route.pointB.latitude,
+            route.pointB.longitude
+        )
+
+        while (isActive && !isStopping.get()) {
+            val nowMs = SystemClock.elapsedRealtime()
+            val dtSec = ((nowMs - lastTickMs) / 1000.0).coerceIn(0.0, 5.0)
+            lastTickMs = nowMs
+
+            if (!arrived) {
+                val delta = speedMps * dtSec
+                if (forward) {
+                    traveled += delta
+                    if (traveled >= totalDistance) {
+                        when (route.loopMode) {
+                            RouteLoopMode.STOP_AT_END -> {
+                                traveled = totalDistance
+                                arrived = true
+                            }
+                            RouteLoopMode.PING_PONG -> {
+                                traveled = totalDistance
+                                forward = false
+                            }
+                            RouteLoopMode.LOOP -> {
+                                traveled = 0.0
+                            }
+                        }
+                    }
+                } else {
+                    traveled -= delta
+                    if (traveled <= 0.0) {
+                        traveled = 0.0
+                        forward = true
+                    }
+                }
+            }
+
+            val progress = (traveled / totalDistance).toFloat().coerceIn(0f, 1f)
+            val baseLat = route.pointA.latitude + (route.pointB.latitude - route.pointA.latitude) * progress
+            val baseLng = route.pointA.longitude + (route.pointB.longitude - route.pointA.longitude) * progress
+            val destPoint = if (forward) route.pointB else route.pointA
+            val remaining = if (arrived) {
+                0.0
+            } else {
+                MockLocationHelper.haversineMeters(baseLat, baseLng, destPoint.latitude, destPoint.longitude)
+            }
+
+            if (!arrived) {
+                lastBearing = MockLocationHelper.bearingDegrees(
+                    baseLat,
+                    baseLng,
+                    destPoint.latitude,
+                    destPoint.longitude
+                )
+            }
+
+            val activePoint = GeoPoint(
+                latitude = baseLat,
+                longitude = baseLng,
+                altitude = 0.0,
+                accuracyMeters = currentAccuracyMeters,
+                label = if (arrived) route.pointB.label else route.pointA.label
+            )
+            currentPoint = activePoint
+
+            val (lat, lng, effAcc) = applyDriftIfEnabled(
+                baseLat,
+                baseLng,
+                currentAccuracyMeters,
+                currentJitterEnabled
+            )
+            val effectiveSpeed = if (arrived) 0.0f else speedMps
+
+            val injected = injectIntoProviders(
+                latitude = lat,
+                longitude = lng,
+                altitude = 0.0,
+                accuracy = effAcc,
+                speedMps = effectiveSpeed,
+                bearingDeg = lastBearing
+            )
+            if (injected.isEmpty()) {
+                MockStateStore.setError(MockError.PROVIDER_ERROR, "No mock providers accepted location")
+                requestTileRefresh()
+                stopMockingSessionInternal()
+                return@coroutineScope
+            }
+
+            MockStateStore.markInjected(
+                point = activePoint,
+                providers = injected,
+                intervalMs = currentIntervalMs,
+                accuracyMeters = currentAccuracyMeters,
+                jitterEnabled = currentJitterEnabled,
+                isRouteActive = true,
+                routePointA = route.pointA,
+                routePointB = route.pointB,
+                routeSpeedKmh = if (arrived) 0f else route.speedKmh,
+                routeLoopMode = route.loopMode,
+                routeProgress = progress,
+                routeDistanceRemainingMeters = remaining,
+                routeArrived = arrived
+            )
+
+            if (nowMs - lastNotifyMs >= 1000L || arrived) {
+                lastNotifyMs = nowMs
+                updateNotification(
+                    buildNotification(
+                        point = activePoint,
+                        providers = injected,
+                        isStarting = false,
+                        routeProgress = progress,
+                        routeArrived = arrived
+                    )
+                )
+                requestTileRefresh()
+            }
+
+            delay(currentIntervalMs)
+        }
+    }
+
+    private fun applyDriftIfEnabled(
+        baseLat: Double,
+        baseLng: Double,
+        baseAccuracy: Float,
+        jitterEnabled: Boolean
+    ): Triple<Double, Double, Float> {
+        if (!jitterEnabled) {
+            return Triple(baseLat, baseLng, baseAccuracy.coerceAtLeast(0.5f))
+        }
+        val radius = Random.nextDouble(0.4, MockLocationState.DEFAULT_JITTER_RADIUS_METERS)
+        val bearing = Random.nextDouble(0.0, 2.0 * PI)
+        val (dLat, dLng) = MockLocationHelper.offsetPoint(baseLat, baseLng, radius, bearing)
+        val wobble = 1.0f + ((Random.nextFloat() - 0.5f) * 0.25f)
+        val effAcc = (baseAccuracy * wobble).coerceAtLeast(0.5f)
+        return Triple(dLat, dLng, effAcc)
     }
 
     private data class ProviderSetupResult(
@@ -218,7 +491,6 @@ class MockLocationService : Service() {
         var sawSecurity = false
         var lastError: String? = null
 
-        // 1. Android LocationManager providers (GPS + Network)
         for (provider in TARGET_LM_PROVIDERS) {
             try {
                 removeTestProviderUnsafe(provider)
@@ -229,14 +501,11 @@ class MockLocationService : Service() {
             } catch (e: SecurityException) {
                 sawSecurity = true
                 lastError = e.message
-            } catch (e: IllegalArgumentException) {
-                lastError = e.message
             } catch (e: Exception) {
                 lastError = e.message
             }
         }
 
-        // 2. Google Play Services FusedLocationProviderClient
         try {
             fusedLocationClient.setMockMode(true).await()
             fusedMockModeEnabled = true
@@ -253,20 +522,36 @@ class MockLocationService : Service() {
         ProviderSetupResult(active, sawSecurity, lastError)
     }
 
-    private suspend fun injectIntoProviders(point: GeoPoint): Set<String> = providerMutex.withLock {
+    private suspend fun injectIntoProviders(
+        latitude: Double,
+        longitude: Double,
+        altitude: Double,
+        accuracy: Float,
+        speedMps: Float,
+        bearingDeg: Float
+    ): Set<String> = providerMutex.withLock {
         val succeeded = LinkedHashSet<String>()
         val nowMs = System.currentTimeMillis()
         val elapsedNanos = SystemClock.elapsedRealtimeNanos()
 
         for (provider in registeredTestProviders.toList()) {
-            val mockLoc = createMockLocation(provider, point, nowMs, elapsedNanos)
+            val mockLoc = createMockLocation(
+                provider = provider,
+                lat = latitude,
+                lng = longitude,
+                alt = altitude,
+                acc = accuracy,
+                spd = speedMps,
+                brg = bearingDeg,
+                timeMs = nowMs,
+                elapsedNanos = elapsedNanos
+            )
             try {
                 locationManager.setTestProviderLocation(provider, mockLoc)
                 succeeded.add(provider)
             } catch (_: SecurityException) {
                 registeredTestProviders.remove(provider)
             } catch (_: IllegalArgumentException) {
-                // Provider may have been dropped externally; attempt one quick re-registration
                 try {
                     addTestProviderCompat(provider)
                     locationManager.setTestProviderEnabled(provider, true)
@@ -276,16 +561,20 @@ class MockLocationService : Service() {
                     registeredTestProviders.remove(provider)
                 }
             } catch (_: Exception) {
-                // Keep trying remaining providers
             }
         }
 
         if (fusedMockModeEnabled) {
             val fusedLoc = createMockLocation(
-                LocationManager.GPS_PROVIDER,
-                point,
-                nowMs,
-                elapsedNanos
+                provider = LocationManager.GPS_PROVIDER,
+                lat = latitude,
+                lng = longitude,
+                alt = altitude,
+                acc = accuracy,
+                spd = speedMps,
+                brg = bearingDeg,
+                timeMs = nowMs,
+                elapsedNanos = elapsedNanos
             )
             try {
                 fusedLocationClient.setMockLocation(fusedLoc).await()
@@ -293,7 +582,6 @@ class MockLocationService : Service() {
             } catch (_: SecurityException) {
                 fusedMockModeEnabled = false
             } catch (_: Exception) {
-                // Keep running if LocationManager providers still work
             }
         }
 
@@ -302,22 +590,27 @@ class MockLocationService : Service() {
 
     private fun createMockLocation(
         provider: String,
-        point: GeoPoint,
+        lat: Double,
+        lng: Double,
+        alt: Double,
+        acc: Float,
+        spd: Float,
+        brg: Float,
         timeMs: Long,
         elapsedNanos: Long
     ): Location {
         return Location(provider).apply {
-            latitude = point.latitude
-            longitude = point.longitude
-            altitude = point.altitude
-            accuracy = point.accuracyMeters.coerceAtLeast(0.5f)
-            speed = 0.0f
-            bearing = 0.0f
+            latitude = lat
+            longitude = lng
+            altitude = alt
+            accuracy = acc.coerceAtLeast(0.5f)
+            speed = spd.coerceAtLeast(0.0f)
+            bearing = brg
             time = timeMs
             elapsedRealtimeNanos = elapsedNanos
-            verticalAccuracyMeters = 1.0f
-            speedAccuracyMetersPerSecond = 0.1f
-            bearingAccuracyDegrees = 1.0f
+            verticalAccuracyMeters = maxOf(1.0f, acc * 0.5f)
+            speedAccuracyMetersPerSecond = 0.2f
+            bearingAccuracyDegrees = 2.0f
         }
     }
 
@@ -368,7 +661,6 @@ class MockLocationService : Service() {
             removeTestProviderUnsafe(provider)
         }
         registeredTestProviders.clear()
-
         if (fusedMockModeEnabled) {
             try {
                 fusedLocationClient.setMockMode(false).await()
@@ -397,11 +689,13 @@ class MockLocationService : Service() {
 
     private fun stopMockingSession() {
         if (!isStopping.compareAndSet(false, true)) return
+        activeRoute = null
         injectionJob?.cancel()
         injectionJob = null
         serviceScope.launch {
             cleanupProviders()
             MockStateStore.setStopped()
+            requestTileRefresh()
             releaseWakeLock()
             stopSelfCleanly()
         }
@@ -409,6 +703,7 @@ class MockLocationService : Service() {
 
     private suspend fun stopMockingSessionInternal() {
         if (!isStopping.compareAndSet(false, true)) return
+        activeRoute = null
         cleanupProviders()
         releaseWakeLock()
         stopSelfCleanly()
@@ -443,10 +738,22 @@ class MockLocationService : Service() {
         }
     }
 
+    private fun requestTileRefresh() {
+        try {
+            TileService.requestListeningState(
+                this,
+                ComponentName(this, GeoTestTileService::class.java)
+            )
+        } catch (_: Exception) {
+        }
+    }
+
     private fun buildNotification(
         point: GeoPoint,
         providers: Set<String>,
-        isStarting: Boolean
+        isStarting: Boolean,
+        routeProgress: Float? = null,
+        routeArrived: Boolean = false
     ): Notification {
         val localized = LocaleHelper.wrapContext(this, appPreferences.getLanguage())
 
@@ -470,10 +777,14 @@ class MockLocationService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val title = if (point.label.isNotBlank()) {
-            localized.getString(R.string.mock_notif_title_named, point.label)
-        } else {
-            localized.getString(R.string.mock_notif_title)
+        val title = when {
+            routeArrived -> localized.getString(R.string.route_notif_arrived)
+            routeProgress != null -> localized.getString(
+                R.string.route_notif_title,
+                (routeProgress * 100f).toInt().coerceIn(0, 100)
+            )
+            point.label.isNotBlank() -> localized.getString(R.string.mock_notif_title_named, point.label)
+            else -> localized.getString(R.string.mock_notif_title)
         }
 
         val coords = MockLocationHelper.formatCoordinates(point.latitude, point.longitude, decimals = 5)
@@ -498,11 +809,7 @@ class MockLocationService : Service() {
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(openPendingIntent)
-            .addAction(
-                0,
-                localized.getString(R.string.mock_notif_action_stop),
-                stopPendingIntent
-            )
+            .addAction(0, localized.getString(R.string.mock_notif_action_stop), stopPendingIntent)
             .build()
     }
 
@@ -524,6 +831,26 @@ class MockLocationService : Service() {
             altitude = alt,
             accuracyMeters = acc.coerceAtLeast(0.5f),
             label = label
+        )
+    }
+
+    private fun extractRouteConfig(intent: Intent): RouteConfig? {
+        val latA = intent.getDoubleExtra(EXTRA_LAT_A, Double.NaN)
+        val lngA = intent.getDoubleExtra(EXTRA_LNG_A, Double.NaN)
+        val latB = intent.getDoubleExtra(EXTRA_LAT_B, Double.NaN)
+        val lngB = intent.getDoubleExtra(EXTRA_LNG_B, Double.NaN)
+        if (!MockLocationHelper.isValidCoordinate(latA, lngA) ||
+            !MockLocationHelper.isValidCoordinate(latB, lngB)
+        ) {
+            return null
+        }
+        val speedKmh = intent.getFloatExtra(EXTRA_ROUTE_SPEED_KMH, 30f).coerceIn(1f, 200f)
+        val loopMode = RouteLoopMode.fromId(intent.getStringExtra(EXTRA_ROUTE_LOOP_MODE))
+        return RouteConfig(
+            pointA = GeoPoint(latA, lngA, label = intent.getStringExtra(EXTRA_LABEL_A).orEmpty()),
+            pointB = GeoPoint(latB, lngB, label = intent.getStringExtra(EXTRA_LABEL_B).orEmpty()),
+            speedKmh = speedKmh,
+            loopMode = loopMode
         )
     }
 
@@ -552,27 +879,41 @@ class MockLocationService : Service() {
 
     override fun onDestroy() {
         isStopping.set(true)
+        activeRoute = null
         injectionJob?.cancel()
         cleanupProvidersSync()
         releaseWakeLock()
         if (MockStateStore.state.value.isRunning) {
             MockStateStore.setStopped()
         }
+        requestTileRefresh()
         serviceScope.cancel()
         super.onDestroy()
     }
 
     companion object {
         const val ACTION_START = "com.muzrc.geotest.action.START_MOCK"
+        const val ACTION_START_ROUTE = "com.muzrc.geotest.action.START_ROUTE"
         const val ACTION_UPDATE_LOCATION = "com.muzrc.geotest.action.UPDATE_MOCK_LOCATION"
+        const val ACTION_UPDATE_SETTINGS = "com.muzrc.geotest.action.UPDATE_SETTINGS"
         const val ACTION_STOP = "com.muzrc.geotest.action.STOP_MOCK"
 
         const val EXTRA_LATITUDE = "extra_latitude"
         const val EXTRA_LONGITUDE = "extra_longitude"
         const val EXTRA_ALTITUDE = "extra_altitude"
         const val EXTRA_ACCURACY = "extra_accuracy"
+        const val EXTRA_JITTER_ENABLED = "extra_jitter_enabled"
         const val EXTRA_LABEL = "extra_label"
         const val EXTRA_INTERVAL_MS = "extra_interval_ms"
+
+        const val EXTRA_LAT_A = "extra_lat_a"
+        const val EXTRA_LNG_A = "extra_lng_a"
+        const val EXTRA_LABEL_A = "extra_label_a"
+        const val EXTRA_LAT_B = "extra_lat_b"
+        const val EXTRA_LNG_B = "extra_lng_b"
+        const val EXTRA_LABEL_B = "extra_label_b"
+        const val EXTRA_ROUTE_SPEED_KMH = "extra_route_speed_kmh"
+        const val EXTRA_ROUTE_LOOP_MODE = "extra_route_loop_mode"
 
         const val PROVIDER_FUSED = "fused"
         private val TARGET_LM_PROVIDERS = listOf(

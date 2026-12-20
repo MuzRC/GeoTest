@@ -11,14 +11,22 @@ import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.muzrc.geotest.BuildConfig
+import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.util.Locale
+
+data class PartialDownloadMeta(
+    val tagName: String,
+    val apkUrl: String,
+    val totalBytes: Long
+)
 
 object UpdateInstallerHelper {
 
     const val UPDATES_DIR_NAME = "updates"
     const val PARTIAL_APK_NAME = "GeoTest-update.apk.part"
+    const val PARTIAL_META_NAME = "GeoTest-update.meta"
     const val FINAL_APK_NAME = "GeoTest-update.apk"
     const val EXPECTED_PACKAGE_NAME = "com.muzrc.geotest"
 
@@ -34,19 +42,71 @@ object UpdateInstallerHelper {
         return File(getUpdatesDir(context), PARTIAL_APK_NAME)
     }
 
+    fun getPartialMetaFile(context: Context): File {
+        return File(getUpdatesDir(context), PARTIAL_META_NAME)
+    }
+
     fun getFinalApkFile(context: Context): File {
         return File(getUpdatesDir(context), FINAL_APK_NAME)
     }
 
+    fun savePartialMeta(context: Context, release: UpdateReleaseInfo, totalBytes: Long) {
+        try {
+            val obj = JSONObject()
+                .put("tagName", release.tagName)
+                .put("apkUrl", release.apkUrl)
+                .put("totalBytes", totalBytes.coerceAtLeast(0L))
+            getPartialMetaFile(context).writeText(obj.toString())
+        } catch (_: Exception) {
+        }
+    }
+
+    fun readPartialMeta(context: Context): PartialDownloadMeta? {
+        val metaFile = getPartialMetaFile(context)
+        if (!metaFile.exists()) return null
+        return try {
+            val obj = JSONObject(metaFile.readText())
+            val tag = obj.optString("tagName", "")
+            val url = obj.optString("apkUrl", "")
+            val total = obj.optLong("totalBytes", 0L).coerceAtLeast(0L)
+            if (tag.isBlank() || url.isBlank()) null else PartialDownloadMeta(tag, url, total)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun getMatchingPartialBytes(context: Context, release: UpdateReleaseInfo): Long {
+        val partial = getPartialApkFile(context)
+        val meta = readPartialMeta(context) ?: return 0L
+        if (!partial.exists()) return 0L
+        val matches = meta.tagName == release.tagName && meta.apkUrl == release.apkUrl
+        return if (matches) partial.length().coerceAtLeast(0L) else 0L
+    }
+
+    fun clearPartialDownload(context: Context) {
+        try {
+            getPartialApkFile(context).delete()
+        } catch (_: Exception) {
+        }
+        try {
+            getPartialMetaFile(context).delete()
+        } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * Cleans stale APK files on startup while keeping active resumable `.part` + `.meta`
+     * files intact for newer versions.
+     */
     fun cleanupStaleUpdates(context: Context, removeFinalIfOlderOrEqual: Boolean = true) {
         val dir = File(context.cacheDir, UPDATES_DIR_NAME)
         if (!dir.exists()) return
+        val meta = readPartialMeta(context)
+        if (meta != null && compareVersions(meta.tagName, BuildConfig.VERSION_NAME) <= 0) {
+            clearPartialDownload(context)
+        }
         val files = dir.listFiles() ?: return
         for (file in files) {
-            if (file.name.endsWith(".part")) {
-                file.delete()
-                continue
-            }
             if (removeFinalIfOlderOrEqual && file.name.endsWith(".apk")) {
                 val info = readArchiveInfo(context, file)
                 val apkVersion = info?.versionName
@@ -72,8 +132,8 @@ object UpdateInstallerHelper {
                 val header = ByteArray(4)
                 val read = input.read(header)
                 read == 4 &&
-                    header[0] == 0x50.toByte() && // P
-                    header[1] == 0x4B.toByte() && // K
+                    header[0] == 0x50.toByte() &&
+                    header[1] == 0x4B.toByte() &&
                     header[2] == 0x03.toByte() &&
                     header[3] == 0x04.toByte()
             }
@@ -148,7 +208,6 @@ object UpdateInstallerHelper {
         }
         return Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(apkUri, "application/vnd.android.package-archive")
-            // ClipData guarantees URI read permission propagates reliably across OEM installers
             clipData = ClipData.newRawUri("GeoTest APK", apkUri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

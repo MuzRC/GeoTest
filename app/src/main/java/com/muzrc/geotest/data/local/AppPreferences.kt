@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import com.muzrc.geotest.data.model.AppLanguage
 import com.muzrc.geotest.data.model.GeoPoint
 import com.muzrc.geotest.data.model.MockLocationState
+import com.muzrc.geotest.data.model.RouteLoopMode
 import com.muzrc.geotest.util.MockLocationHelper
 
 class AppPreferences(context: Context) {
@@ -62,6 +63,47 @@ class AppPreferences(context: Context) {
         prefs.edit().putLong(KEY_INTERVAL_MS, safeValue).apply()
     }
 
+    fun getAccuracyMeters(): Float {
+        return prefs.getFloat(KEY_ACCURACY_METERS, MockLocationState.DEFAULT_ACCURACY_METERS)
+            .coerceIn(0.5f, 100f)
+    }
+
+    fun setAccuracyMeters(meters: Float) {
+        prefs.edit().putFloat(KEY_ACCURACY_METERS, meters.coerceIn(0.5f, 100f)).apply()
+    }
+
+    fun isJitterEnabled(): Boolean {
+        return prefs.getBoolean(KEY_JITTER_ENABLED, false)
+    }
+
+    fun setJitterEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_JITTER_ENABLED, enabled).apply()
+    }
+
+    fun getGeofenceRadiusMeters(): Int {
+        return prefs.getInt(KEY_GEOFENCE_RADIUS_M, 0).coerceAtLeast(0)
+    }
+
+    fun setGeofenceRadiusMeters(radiusMeters: Int) {
+        prefs.edit().putInt(KEY_GEOFENCE_RADIUS_M, radiusMeters.coerceAtLeast(0)).apply()
+    }
+
+    fun getRouteSpeedKmh(): Float {
+        return prefs.getFloat(KEY_ROUTE_SPEED_KMH, 30f).coerceIn(1f, 200f)
+    }
+
+    fun setRouteSpeedKmh(speedKmh: Float) {
+        prefs.edit().putFloat(KEY_ROUTE_SPEED_KMH, speedKmh.coerceIn(1f, 200f)).apply()
+    }
+
+    fun getRouteLoopMode(): RouteLoopMode {
+        return RouteLoopMode.fromId(prefs.getString(KEY_ROUTE_LOOP_MODE, RouteLoopMode.STOP_AT_END.id))
+    }
+
+    fun setRouteLoopMode(mode: RouteLoopMode) {
+        prefs.edit().putString(KEY_ROUTE_LOOP_MODE, mode.id).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "geotest_prefs"
         private const val KEY_LANGUAGE = "language_code"
@@ -72,5 +114,10 @@ class AppPreferences(context: Context) {
         private const val KEY_LAST_ACC = "last_accuracy_m"
         private const val KEY_LAST_LABEL = "last_label"
         private const val KEY_INTERVAL_MS = "interval_ms"
+        private const val KEY_ACCURACY_METERS = "accuracy_meters"
+        private const val KEY_JITTER_ENABLED = "jitter_enabled"
+        private const val KEY_GEOFENCE_RADIUS_M = "geofence_radius_m"
+        private const val KEY_ROUTE_SPEED_KMH = "route_speed_kmh"
+        private const val KEY_ROUTE_LOOP_MODE = "route_loop_mode"
     }
 }

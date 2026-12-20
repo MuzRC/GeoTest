@@ -37,12 +37,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Dark status bar icons stay legible on light map tiles; light nav icons fit dark bottom sheet
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
-
         if (intent?.getBooleanExtra(EXTRA_OPEN_UPDATES, false) == true) {
             openSettingsTrigger++
         }
@@ -54,17 +52,38 @@ class MainActivity : ComponentActivity() {
 
             val locationPermissionLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestMultiplePermissions()
-            ) {
-                viewModel.refreshPermissions()
-            }
+            ) { viewModel.refreshPermissions() }
 
             val notificationPermissionLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestPermission()
-            ) {
-                viewModel.refreshPermissions()
+            ) { viewModel.refreshPermissions() }
+
+            val exportFavoritesLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.CreateDocument("application/json")
+            ) { uri ->
+                if (uri != null) {
+                    viewModel.exportFavoritesToUri(uri) { ok, count ->
+                        val localized = LocaleHelper.wrapContext(context, state.language)
+                        val msg = if (ok) localized.getString(R.string.toast_export_ok, count)
+                        else localized.getString(R.string.toast_export_failed)
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
 
-            // Track foreground state for safe auto-install and re-check permissions on resume
+            val importFavoritesLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri != null) {
+                    viewModel.importFavoritesFromUri(uri) { addedCount ->
+                        val localized = LocaleHelper.wrapContext(context, state.language)
+                        val msg = if (addedCount != null) localized.getString(R.string.toast_import_ok, addedCount)
+                        else localized.getString(R.string.toast_import_failed)
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+
             DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
                     when (event) {
@@ -74,12 +93,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 lifecycleOwner.lifecycle.addObserver(observer)
-                onDispose {
-                    lifecycleOwner.lifecycle.removeObserver(observer)
-                }
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
             }
 
-            // Request notification permission on Android 13+ once location is granted
             LaunchedEffect(state.hasLocationPermission) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                     state.hasLocationPermission &&
@@ -97,22 +113,42 @@ class MainActivity : ComponentActivity() {
                         onSettingsTriggerConsumed = { openSettingsTrigger = 0 },
                         onMapTap = viewModel::selectMapPoint,
                         onFavoriteMarkerTap = viewModel::selectFavoriteById,
+                        onSearchPlaces = viewModel::searchPlaces,
+                        onClearSearch = viewModel::clearSearch,
+                        onSelectSearchResult = viewModel::selectSearchResult,
+                        onJumpToRealGps = {
+                            val localized = LocaleHelper.wrapContext(context, state.language)
+                            when {
+                                state.mockState.isRunning -> Toast.makeText(context, localized.getString(R.string.toast_real_gps_stop_first), Toast.LENGTH_SHORT).show()
+                                !MockLocationHelper.hasLocationPermission(context) -> locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                                else -> viewModel.jumpToRealGps { ok ->
+                                    if (!ok) Toast.makeText(context, localized.getString(R.string.toast_real_gps_unavailable), Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                        onBeginPickingRouteB = viewModel::beginPickingRoutePointB,
+                        onCancelPickingRouteB = viewModel::cancelPickingRoutePointB,
+                        onConsumeRouteDialogReopen = viewModel::consumeRouteDialogReopen,
+                        onStartRouteSimulation = viewModel::startRouteSimulation,
                         onApplyManualPoint = viewModel::applyManualPoint,
                         onSelectFavorite = viewModel::selectFavorite,
+                        onSelectHistory = viewModel::selectHistoryLocation,
+                        onPromoteHistory = viewModel::promoteHistoryToFavorite,
+                        onDeleteHistoryItem = { item -> viewModel.deleteHistoryItem(item.id) },
+                        onClearHistory = viewModel::clearHistory,
                         onAddFavorite = viewModel::addFavorite,
-                        onToggleFavoritePinned = { fav ->
-                            viewModel.toggleFavoritePinned(fav.id)
-                        },
-                        onRenameFavorite = { fav, newName ->
-                            viewModel.renameFavorite(fav.id, newName)
-                        },
-                        onDeleteFavorite = { fav ->
-                            viewModel.deleteFavorite(fav.id)
-                        },
+                        onToggleFavoritePinned = { fav -> viewModel.toggleFavoritePinned(fav.id) },
+                        onRenameFavorite = { fav, newName -> viewModel.renameFavorite(fav.id, newName) },
+                        onDeleteFavorite = { fav -> viewModel.deleteFavorite(fav.id) },
                         onClearAllFavorites = viewModel::clearAllFavorites,
+                        onExportBackup = { exportFavoritesLauncher.launch("geotest_favorites_backup.json") },
+                        onImportBackup = { importFavoritesLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
                         onLanguageChange = viewModel::setLanguage,
                         onToggleLanguage = viewModel::toggleLanguage,
                         onIntervalChange = viewModel::setIntervalMs,
+                        onAccuracyChange = viewModel::setAccuracyMeters,
+                        onJitterChange = viewModel::setJitterEnabled,
+                        onGeofenceRadiusChange = viewModel::setGeofenceRadiusMeters,
                         onMapStyleChange = viewModel::setMapStyle,
                         onCycleMapStyle = viewModel::cycleMapStyle,
                         onMapStyleLoaded = viewModel::onMapStyleLoaded,
@@ -121,54 +157,32 @@ class MainActivity : ComponentActivity() {
                         onCameraMoveConsumed = viewModel::consumeCameraMove,
                         onStartMocking = {
                             if (!MockLocationHelper.hasLocationPermission(context)) {
-                                locationPermissionLauncher.launch(
-                                    arrayOf(
-                                        Manifest.permission.ACCESS_FINE_LOCATION,
-                                        Manifest.permission.ACCESS_COARSE_LOCATION
-                                    )
-                                )
-                            } else {
-                                viewModel.startMocking()
-                            }
+                                locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                            } else viewModel.startMocking()
                         },
                         onMoveLiveMock = viewModel::moveLiveMockToSelectedPin,
                         onStopMocking = viewModel::stopMocking,
                         onClearError = viewModel::clearMockError,
                         onRequestLocationPermission = {
-                            locationPermissionLauncher.launch(
-                                arrayOf(
-                                    Manifest.permission.ACCESS_FINE_LOCATION,
-                                    Manifest.permission.ACCESS_COARSE_LOCATION
-                                )
-                            )
+                            locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                         },
                         onRequestNotificationPermission = {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                notificationPermissionLauncher.launch(
-                                    Manifest.permission.POST_NOTIFICATIONS
-                                )
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             }
                         },
                         onOpenDeveloperOptions = {
                             val opened = MockLocationHelper.openDeveloperOptions(context)
                             if (!opened) {
                                 val localized = LocaleHelper.wrapContext(context, state.language)
-                                Toast.makeText(
-                                    context,
-                                    localized.getString(R.string.err_dev_options_open),
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                Toast.makeText(context, localized.getString(R.string.err_dev_options_open), Toast.LENGTH_SHORT).show()
                             }
                         },
                         onOpenUnknownSources = viewModel::openInstallUnknownSources,
                         onCheckForUpdates = viewModel::checkForUpdates,
                         onStartUpdateDownload = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                !MockLocationHelper.hasNotificationPermission(context)
-                            ) {
-                                notificationPermissionLauncher.launch(
-                                    Manifest.permission.POST_NOTIFICATIONS
-                                )
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !MockLocationHelper.hasNotificationPermission(context)) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             }
                             viewModel.startUpdateDownload()
                         },
@@ -183,9 +197,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra(EXTRA_OPEN_UPDATES, false)) {
-            openSettingsTrigger++
-        }
+        if (intent.getBooleanExtra(EXTRA_OPEN_UPDATES, false)) openSettingsTrigger++
     }
 
     companion object {

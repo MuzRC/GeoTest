@@ -8,7 +8,8 @@ data class UpdateReleaseInfo(
     val apkName: String,
     val apkUrl: String,
     val apkSizeBytes: Long,
-    val htmlUrl: String
+    val htmlUrl: String,
+    val fromFallbackManifest: Boolean = false
 )
 
 enum class UpdatePhase {
@@ -42,6 +43,7 @@ data class UpdateUiState(
     val downloadedBytes: Long = 0L,
     val totalBytes: Long = 0L,
     val progressPercent: Int = 0,
+    val resumableBytes: Long = 0L,
     val downloadedApkPath: String? = null,
     val pendingAutoInstall: Boolean = false,
     val errorReason: UpdateErrorReason = UpdateErrorReason.NONE,
