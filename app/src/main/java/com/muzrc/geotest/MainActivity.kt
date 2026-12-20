@@ -37,8 +37,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Dark status bar icons stay legible on light map tiles; light nav icons fit dark bottom sheet
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
 
@@ -95,9 +96,13 @@ class MainActivity : ComponentActivity() {
                         openSettingsTrigger = openSettingsTrigger,
                         onSettingsTriggerConsumed = { openSettingsTrigger = 0 },
                         onMapTap = viewModel::selectMapPoint,
+                        onFavoriteMarkerTap = viewModel::selectFavoriteById,
                         onApplyManualPoint = viewModel::applyManualPoint,
                         onSelectFavorite = viewModel::selectFavorite,
                         onAddFavorite = viewModel::addFavorite,
+                        onToggleFavoritePinned = { fav ->
+                            viewModel.toggleFavoritePinned(fav.id)
+                        },
                         onRenameFavorite = { fav, newName ->
                             viewModel.renameFavorite(fav.id, newName)
                         },

@@ -59,6 +59,13 @@ data class GeoTestUiState(
     val mapLoadError: Boolean = false,
     val cameraMoveRequest: CameraMoveRequest? = null
 ) {
+    /**
+     * Up to 3 favorite locations shown floating below the top bar:
+     * explicitly pinned/starred items first, then auto-filled with newest saved items.
+     */
+    val floatingFavorites: List<FavoriteLocation>
+        get() = favorites.take(FavoritesRepository.MAX_PINNED_FAVORITES)
+
     val isPinDifferentFromActive: Boolean
         get() {
             val active = mockState.activePoint ?: return false
@@ -286,11 +293,28 @@ class GeoTestViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun applyManualPoint(latitude: Double, longitude: Double, label: String) {
+    fun selectFavoriteById(favoriteId: String) {
+        val favorite = _uiState.value.favorites.firstOrNull { it.id == favoriteId } ?: return
+        selectFavorite(favorite)
+    }
+
+    fun applyManualPoint(
+        latitude: Double,
+        longitude: Double,
+        label: String,
+        saveAsFavorite: Boolean = false
+    ) {
         if (!MockLocationHelper.isValidCoordinate(latitude, longitude)) return
-        val favorites = _uiState.value.favorites
-        val matched = favoritesRepo.findMatching(favorites, latitude, longitude)
-        val cleanLabel = label.trim().ifBlank { matched?.name.orEmpty() }
+        var favorites = _uiState.value.favorites
+        val trimmedLabel = label.trim()
+        var matched = favoritesRepo.findMatching(favorites, latitude, longitude)
+
+        if (saveAsFavorite && trimmedLabel.isNotEmpty() && matched == null) {
+            favorites = favoritesRepo.add(trimmedLabel, latitude, longitude)
+            matched = favoritesRepo.findMatching(favorites, latitude, longitude)
+        }
+
+        val cleanLabel = trimmedLabel.ifBlank { matched?.name.orEmpty() }
         val point = GeoPoint(
             latitude = latitude,
             longitude = longitude,
@@ -300,8 +324,9 @@ class GeoTestViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { current ->
             current.copy(
                 selectedPoint = point,
+                favorites = favorites,
                 matchedFavorite = matched,
-                cameraMoveRequest = newCameraRequest(latitude, longitude, zoom = 15.5)
+                cameraMoveRequest = newCameraRequest(latitude, longitude, zoom = 16.0)
             )
         }
     }
@@ -348,6 +373,21 @@ class GeoTestViewModel(application: Application) : AndroidViewModel(application)
                 }
             )
         }
+    }
+
+    fun toggleFavoritePinned(id: String): Boolean {
+        val (updated, ok) = favoritesRepo.togglePinned(id)
+        if (ok) {
+            val currentPoint = _uiState.value.selectedPoint
+            val matched = favoritesRepo.findMatching(updated, currentPoint.latitude, currentPoint.longitude)
+            _uiState.update { current ->
+                current.copy(
+                    favorites = updated,
+                    matchedFavorite = matched
+                )
+            }
+        }
+        return ok
     }
 
     fun deleteFavorite(id: String) {

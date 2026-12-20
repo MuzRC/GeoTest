@@ -5,7 +5,8 @@ data class FavoriteLocation(
     val name: String,
     val latitude: Double,
     val longitude: Double,
-    val createdAtMs: Long
+    val createdAtMs: Long,
+    val isPinned: Boolean = false
 ) {
     fun toGeoPoint(): GeoPoint {
         return GeoPoint(

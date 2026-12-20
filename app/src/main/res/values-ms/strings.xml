@@ -26,10 +26,15 @@
     <string name="lang_short_ms">BM</string>
     <string name="lang_english">English</string>
     <string name="lang_malay">Bahasa Melayu</string>
-    <string name="map_tap_hint">Ketik mana-mana di peta untuk alihkan pin</string>
+    <string name="map_tap_hint">Ketik peta atau sini untuk taip koordinat</string>
     <string name="coords_copied">Koordinat disalin</string>
+    <string name="clipboard_empty">Papan keratan kosong</string>
     <string name="cd_settings">Tetapan</string>
     <string name="cd_copy_coords">Salin koordinat</string>
+    <string name="cd_edit_coords">Taip koordinat manual</string>
+    <string name="cd_paste_coords">Tampal dari papan keratan</string>
+    <string name="cd_clear">Padam</string>
+    <string name="cd_pin_favorite">Semat pada bar terapung</string>
     <string name="cd_center_pin">Pusatkan ke pin</string>
     <string name="cd_map_style">Tukar gaya peta</string>
     <string name="cd_zoom_in">Zum masuk</string>
@@ -41,11 +46,12 @@
     <string name="action_stop_mock">Henti Mock</string>
     <string name="action_move_mock">Alih Sini</string>
     <string name="action_stop_short">Henti</string>
-    <string name="action_manual">Koordinat</string>
+    <string name="action_manual">Taip</string>
     <string name="action_save">Simpan</string>
     <string name="action_favorites">Kegemaran</string>
     <string name="action_cancel">Batal</string>
     <string name="action_apply">Guna</string>
+    <string name="action_pin_location">Tanda Lokasi</string>
     <string name="action_delete">Padam</string>
     <string name="action_grant">Benarkan</string>
     <string name="action_open_dev">Buka Tetapan</string>
@@ -57,7 +63,7 @@
     <string name="warn_location_perm">Kebenaran lokasi diperlukan untuk mula mock GPS.</string>
     <string name="warn_mock_app">Pilih GeoTest sebagai aplikasi lokasi palsu di Developer Options.</string>
     <string name="warn_map_load_failed">Gaya peta gagal dimuat. Ketik untuk tukar gaya atau cuba lagi.</string>
-    <string name="err_invalid_coords">Koordinat tidak sah. Guna format seperti 3.1390, 101.6869.</string>
+    <string name="err_invalid_coords">Koordinat tidak sah. Guna format seperti 5.34500, 115.74467.</string>
     <string name="err_location_perm">Kebenaran lokasi belum diberikan.</string>
     <string name="err_mock_not_selected">GeoTest belum dipilih di Developer Options.</string>
     <string name="err_provider">Gagal mendaftar sumber mock GPS.</string>
@@ -65,15 +71,18 @@
     <string name="err_dev_options_open">Gagal membuka Developer Options secara automatik.</string>
 
     <!-- Dialog Koordinat Manual -->
-    <string name="dialog_manual_title">Masukkan Koordinat</string>
-    <string name="dialog_manual_hint">Tampal \"lat, lng\" (contoh dari Google Maps) atau isi latitud &amp; longitud.</string>
+    <string name="dialog_manual_title">Taip Koordinat</string>
+    <string name="dialog_manual_hint">Tampal "lat, lng" dari papan keratan atau taip latitud dan longitud secara manual.</string>
     <string name="field_paste_coords">Tampal pantas (lat, lng)</string>
     <string name="field_latitude">Latitud (-90 hingga 90)</string>
     <string name="field_longitude">Longitud (-180 hingga 180)</string>
     <string name="field_label_optional">Label (pilihan)</string>
+    <string name="manual_preview_valid">Sah: %1$s</string>
+    <string name="manual_save_as_favorite">Simpan juga ke Kegemaran</string>
 
     <!-- Lokasi Kegemaran -->
     <string name="fav_sheet_title">Lokasi Kegemaran</string>
+    <string name="fav_pin_hint">Ketik bintang untuk semat sehingga %2$d lokasi pada bar peta (%1$d/%2$d disemat)</string>
     <string name="fav_search_hint">Cari lokasi disimpan…</string>
     <string name="fav_empty_title">Belum ada lokasi disimpan</string>
     <string name="fav_empty_body">Letak pin di peta dan tekan Simpan untuk akses pantas nanti.</string>
@@ -86,6 +95,7 @@
     <string name="dialog_delete_fav_body">Buang \"%1$s\" daripada senarai lokasi kegemaran?</string>
     <string name="toast_fav_saved">\"%1$s\" disimpan</string>
     <string name="toast_fav_deleted">\"%1$s\" dipadam</string>
+    <string name="toast_fav_pin_limit">Maksimum 3 lokasi disemat. Nyahsemat satu dahulu.</string>
 
     <!-- Helaian Tetapan -->
     <string name="settings_title">Tetapan</string>

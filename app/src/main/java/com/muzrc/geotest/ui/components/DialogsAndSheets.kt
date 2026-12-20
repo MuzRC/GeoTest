@@ -1,5 +1,8 @@
 package com.muzrc.geotest.ui.components
 
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
@@ -29,11 +33,14 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -57,6 +64,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -64,10 +72,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.muzrc.geotest.BuildConfig
 import com.muzrc.geotest.R
+import com.muzrc.geotest.data.local.FavoritesRepository
 import com.muzrc.geotest.data.model.AppLanguage
 import com.muzrc.geotest.data.model.FavoriteLocation
 import com.muzrc.geotest.data.model.GeoPoint
 import com.muzrc.geotest.ui.GeoMapStyle
+import com.muzrc.geotest.ui.LocalLocalizedContext
 import com.muzrc.geotest.ui.theme.GeoTestColors
 import com.muzrc.geotest.ui.tr
 import com.muzrc.geotest.updater.UpdateErrorReason
@@ -82,8 +92,11 @@ import java.util.Locale
 fun ManualCoordinateDialog(
     initialPoint: GeoPoint,
     onDismiss: () -> Unit,
-    onApply: (latitude: Double, longitude: Double, label: String) -> Unit
+    onApply: (latitude: Double, longitude: Double, label: String, saveAsFavorite: Boolean) -> Unit
 ) {
+    val context = LocalContext.current
+    val localizedContext = LocalLocalizedContext.current
+
     var pasteText by remember { mutableStateOf("") }
     var latText by remember {
         mutableStateOf(String.format(Locale.US, "%.6f", initialPoint.latitude))
@@ -92,7 +105,35 @@ fun ManualCoordinateDialog(
         mutableStateOf(String.format(Locale.US, "%.6f", initialPoint.longitude))
     }
     var labelText by remember { mutableStateOf(initialPoint.label) }
+    var saveToFavorites by remember { mutableStateOf(false) }
     var showError by remember { mutableStateOf(false) }
+    var showNameError by remember { mutableStateOf(false) }
+
+    val parsedPreview = remember(latText, lngText) {
+        CoordinateParser.parsePair(latText, lngText)
+    }
+
+    fun applyClipboardText() {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty().trim()
+        if (clip.isEmpty()) {
+            Toast.makeText(
+                context,
+                localizedContext.getString(R.string.clipboard_empty),
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        pasteText = clip
+        showError = false
+        val parsed = CoordinateParser.parseCombined(clip)
+        if (parsed != null) {
+            latText = String.format(Locale.US, "%.6f", parsed.first)
+            lngText = String.format(Locale.US, "%.6f", parsed.second)
+        } else {
+            showError = true
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -104,12 +145,17 @@ fun ManualCoordinateDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
                     text = tr(R.string.dialog_manual_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = GeoTestColors.TextSecondary
                 )
+
+                // Quick paste box with 1-tap Clipboard Paste button
                 OutlinedTextField(
                     value = pasteText,
                     onValueChange = { input ->
@@ -122,46 +168,159 @@ fun ManualCoordinateDialog(
                         }
                     },
                     label = { Text(tr(R.string.field_paste_coords)) },
+                    placeholder = { Text("5.34500, 115.74467") },
                     singleLine = true,
+                    trailingIcon = {
+                        IconButton(onClick = { applyClipboardText() }) {
+                            Icon(
+                                imageVector = Icons.Filled.ContentPaste,
+                                contentDescription = tr(R.string.cd_paste_coords),
+                                tint = GeoTestColors.Primary
+                            )
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+
+                // Stacked full-width Latitude field (auto-splits pasted "lat, lng")
+                OutlinedTextField(
+                    value = latText,
+                    onValueChange = { input ->
+                        showError = false
+                        val combined = CoordinateParser.parseCombined(input)
+                        if (input.contains(',') && combined != null) {
+                            latText = String.format(Locale.US, "%.6f", combined.first)
+                            lngText = String.format(Locale.US, "%.6f", combined.second)
+                        } else {
+                            latText = input
+                        }
+                    },
+                    label = { Text(tr(R.string.field_latitude)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    trailingIcon = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { latText = toggleSign(latText) }) {
+                                Text("±", fontWeight = FontWeight.Bold, color = GeoTestColors.Primary)
+                            }
+                            if (latText.isNotEmpty()) {
+                                IconButton(onClick = { latText = "" }) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = tr(R.string.cd_clear),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth()
-                ) {
-                    OutlinedTextField(
-                        value = latText,
-                        onValueChange = {
-                            latText = it
-                            showError = false
-                        },
-                        label = { Text(tr(R.string.field_latitude)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = lngText,
-                        onValueChange = {
-                            lngText = it
-                            showError = false
-                        },
-                        label = { Text(tr(R.string.field_longitude)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                        modifier = Modifier.weight(1f)
+                )
+
+                // Stacked full-width Longitude field (also auto-splits pasted "lat, lng")
+                OutlinedTextField(
+                    value = lngText,
+                    onValueChange = { input ->
+                        showError = false
+                        val combined = CoordinateParser.parseCombined(input)
+                        if (input.contains(',') && combined != null) {
+                            latText = String.format(Locale.US, "%.6f", combined.first)
+                            lngText = String.format(Locale.US, "%.6f", combined.second)
+                        } else {
+                            lngText = input
+                        }
+                    },
+                    label = { Text(tr(R.string.field_longitude)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    trailingIcon = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { lngText = toggleSign(lngText) }) {
+                                Text("±", fontWeight = FontWeight.Bold, color = GeoTestColors.Primary)
+                            }
+                            if (lngText.isNotEmpty()) {
+                                IconButton(onClick = { lngText = "" }) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = tr(R.string.cd_clear),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (parsedPreview != null) {
+                    Text(
+                        text = tr(
+                            R.string.manual_preview_valid,
+                            MockLocationHelper.formatCoordinates(
+                                parsedPreview.first,
+                                parsedPreview.second,
+                                5
+                            )
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = GeoTestColors.Emerald
                     )
                 }
+
+                // Label / Favorite name
                 OutlinedTextField(
                     value = labelText,
-                    onValueChange = { labelText = it },
-                    label = { Text(tr(R.string.field_label_optional)) },
+                    onValueChange = {
+                        labelText = it
+                        showNameError = false
+                    },
+                    label = {
+                        Text(
+                            if (saveToFavorites) {
+                                tr(R.string.field_fav_name)
+                            } else {
+                                tr(R.string.field_label_optional)
+                            }
+                        )
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            saveToFavorites = !saveToFavorites
+                            showNameError = false
+                        },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = saveToFavorites,
+                        onCheckedChange = {
+                            saveToFavorites = it
+                            showNameError = false
+                        }
+                    )
+                    Text(
+                        text = tr(R.string.manual_save_as_favorite),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = GeoTestColors.TextPrimary
+                    )
+                }
+
                 if (showError) {
                     Text(
                         text = tr(R.string.err_invalid_coords),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = GeoTestColors.Danger
+                    )
+                }
+                if (showNameError) {
+                    Text(
+                        text = tr(R.string.err_fav_name_empty),
                         style = MaterialTheme.typography.bodySmall,
                         color = GeoTestColors.Danger
                     )
@@ -173,14 +332,19 @@ fun ManualCoordinateDialog(
                 onClick = {
                     val parsed = CoordinateParser.parsePair(latText, lngText)
                         ?: CoordinateParser.parseCombined(pasteText)
-                    if (parsed != null) {
-                        onApply(parsed.first, parsed.second, labelText.trim())
-                    } else {
+                    if (parsed == null) {
                         showError = true
+                        return@Button
                     }
+                    val trimmedLabel = labelText.trim()
+                    if (saveToFavorites && trimmedLabel.isEmpty()) {
+                        showNameError = true
+                        return@Button
+                    }
+                    onApply(parsed.first, parsed.second, trimmedLabel, saveToFavorites)
                 }
             ) {
-                Text(tr(R.string.action_apply))
+                Text(tr(R.string.action_pin_location))
             }
         },
         dismissButton = {
@@ -189,6 +353,16 @@ fun ManualCoordinateDialog(
             }
         }
     )
+}
+
+private fun toggleSign(raw: String): String {
+    val trimmed = raw.trim()
+    return when {
+        trimmed.isEmpty() -> "-"
+        trimmed.startsWith("-") -> trimmed.removePrefix("-")
+        trimmed.startsWith("+") -> "-" + trimmed.removePrefix("+")
+        else -> "-$trimmed"
+    }
 }
 
 @Composable
@@ -265,6 +439,7 @@ fun FavoritesSheet(
     favorites: List<FavoriteLocation>,
     onDismiss: () -> Unit,
     onSelect: (FavoriteLocation) -> Unit,
+    onTogglePinned: (FavoriteLocation) -> Unit,
     onRename: (FavoriteLocation, String) -> Unit,
     onDelete: (FavoriteLocation) -> Unit
 ) {
@@ -272,6 +447,8 @@ fun FavoritesSheet(
     var query by remember { mutableStateOf("") }
     var renameTarget by remember { mutableStateOf<FavoriteLocation?>(null) }
     var deleteTarget by remember { mutableStateOf<FavoriteLocation?>(null) }
+
+    val pinnedCount = remember(favorites) { favorites.count { it.isPinned } }
 
     val filtered = remember(favorites, query) {
         val q = query.trim()
@@ -297,11 +474,24 @@ fun FavoritesSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = tr(R.string.fav_sheet_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
+                Column {
+                    Text(
+                        text = tr(R.string.fav_sheet_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (favorites.isNotEmpty()) {
+                        Text(
+                            text = tr(
+                                R.string.fav_pin_hint,
+                                pinnedCount,
+                                FavoritesRepository.MAX_PINNED_FAVORITES
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = GeoTestColors.Amber
+                        )
+                    }
+                }
                 IconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Filled.Close,
@@ -380,16 +570,16 @@ fun FavoritesSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                                    .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.LocationOn,
                                     contentDescription = null,
-                                    tint = GeoTestColors.Primary,
+                                    tint = if (fav.isPinned) GeoTestColors.Amber else GeoTestColors.Primary,
                                     modifier = Modifier.size(22.dp)
                                 )
-                                Spacer(modifier = Modifier.width(12.dp))
+                                Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = fav.name,
@@ -407,6 +597,22 @@ fun FavoritesSheet(
                                         style = MaterialTheme.typography.bodySmall,
                                         fontFamily = FontFamily.Monospace,
                                         color = GeoTestColors.TextSecondary
+                                    )
+                                }
+                                IconButton(onClick = { onTogglePinned(fav) }) {
+                                    Icon(
+                                        imageVector = if (fav.isPinned) {
+                                            Icons.Filled.Star
+                                        } else {
+                                            Icons.Filled.StarBorder
+                                        },
+                                        contentDescription = tr(R.string.cd_pin_favorite),
+                                        tint = if (fav.isPinned) {
+                                            GeoTestColors.Amber
+                                        } else {
+                                            GeoTestColors.TextMuted
+                                        },
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
                                 IconButton(onClick = { renameTarget = fav }) {

@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +24,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -33,12 +37,14 @@ import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -86,9 +92,11 @@ fun GeoTestScreen(
     openSettingsTrigger: Int,
     onSettingsTriggerConsumed: () -> Unit,
     onMapTap: (Double, Double) -> Unit,
-    onApplyManualPoint: (Double, Double, String) -> Unit,
+    onFavoriteMarkerTap: (String) -> Unit,
+    onApplyManualPoint: (Double, Double, String, Boolean) -> Unit,
     onSelectFavorite: (FavoriteLocation) -> Unit,
     onAddFavorite: (String) -> Unit,
+    onToggleFavoritePinned: (FavoriteLocation) -> Boolean,
     onRenameFavorite: (FavoriteLocation, String) -> Unit,
     onDeleteFavorite: (FavoriteLocation) -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
@@ -142,22 +150,28 @@ fun GeoTestScreen(
         state.updateState.phase == UpdatePhase.NEEDS_INSTALL_PERMISSION ||
         state.updateState.phase == UpdatePhase.DOWNLOADING
 
+    val floatingFavorites = state.floatingFavorites
+    val remainingFavCount = (state.favorites.size - floatingFavorites.size).coerceAtLeast(0)
+
     Box(modifier = Modifier.fillMaxSize()) {
-        // 1. Full-screen interactive MapLibre map
+        // 1. Full-screen interactive MapLibre map with floating favorite markers
         GeoMapView(
             selectedPoint = state.selectedPoint,
+            favorites = state.favorites,
+            matchedFavoriteId = state.matchedFavorite?.id,
             isMocking = state.mockState.isRunning,
             mapStyle = state.mapStyle,
             cameraMoveRequest = state.cameraMoveRequest,
             mapControlHandle = mapHandle,
             onMapTap = onMapTap,
+            onFavoriteMarkerTap = onFavoriteMarkerTap,
             onStyleLoaded = onMapStyleLoaded,
             onStyleLoadFailed = onMapLoadFailed,
             onCameraMoveConsumed = onCameraMoveConsumed,
             modifier = Modifier.fillMaxSize()
         )
 
-        // 2. Top floating status bar + contextual warning banners
+        // 2. Top floating status bar + floating favorite chips (up to 3) + banners
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -256,6 +270,82 @@ fun GeoTestScreen(
                                     .clip(CircleShape)
                                     .background(GeoTestColors.Emerald)
                             )
+                        }
+                    }
+                }
+            }
+
+            // Floating Saved / Favorite Locations Strip (up to 3 visible pills)
+            AnimatedVisibility(visible = floatingFavorites.isNotEmpty()) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(floatingFavorites, key = { it.id }) { fav ->
+                        val isSelected = state.matchedFavorite?.id == fav.id
+                        val isActivelyMockingThis = isSelected && state.mockState.isRunning
+                        val accentColor = when {
+                            isActivelyMockingThis -> GeoTestColors.Emerald
+                            isSelected -> GeoTestColors.Primary
+                            else -> GeoTestColors.Amber
+                        }
+                        Surface(
+                            color = GeoTestColors.Background.copy(alpha = 0.90f),
+                            shape = RoundedCornerShape(20.dp),
+                            border = BorderStroke(
+                                width = if (isSelected) 1.5.dp else 1.dp,
+                                color = if (isSelected) accentColor else GeoTestColors.Outline.copy(alpha = 0.85f)
+                            ),
+                            shadowElevation = 4.dp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable { onSelectFavorite(fav) }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .widthIn(max = 136.dp)
+                                    .padding(horizontal = 11.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Star,
+                                    contentDescription = null,
+                                    tint = accentColor,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = fav.name,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = GeoTestColors.TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    if (remainingFavCount > 0) {
+                        item(key = "fav_more_pill") {
+                            Surface(
+                                color = GeoTestColors.Surface.copy(alpha = 0.92f),
+                                shape = RoundedCornerShape(20.dp),
+                                border = BorderStroke(1.dp, GeoTestColors.Outline),
+                                shadowElevation = 4.dp,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .clickable { showFavoritesSheet = true }
+                            ) {
+                                Text(
+                                    text = "+$remainingFavCount",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = GeoTestColors.Primary,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -440,7 +530,7 @@ fun GeoTestScreen(
             }
         }
 
-        // 4. Bottom control panel (coords + actions + Start/Stop)
+        // 4. Bottom control panel (editable coords card + actions + Start/Stop)
         Surface(
             color = GeoTestColors.Background.copy(alpha = 0.96f),
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
@@ -456,21 +546,14 @@ fun GeoTestScreen(
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Coordinates readout row
+                // Coordinates readout row — tap text/Edit to type manual coords, Copy icon copies
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(GeoTestColors.Surface)
-                        .clickable {
-                            copyCoordinatesToClipboard(context, coordsText)
-                            Toast.makeText(
-                                context,
-                                localizedContext.getString(R.string.coords_copied),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .clickable { showManualDialog = true }
+                        .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -511,12 +594,31 @@ fun GeoTestScreen(
                             color = GeoTestColors.TextPrimary
                         )
                     }
-                    Icon(
-                        imageVector = Icons.Filled.ContentCopy,
-                        contentDescription = tr(R.string.cd_copy_coords),
-                        tint = GeoTestColors.TextMuted,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    IconButton(onClick = { showManualDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Filled.Edit,
+                            contentDescription = tr(R.string.cd_edit_coords),
+                            tint = GeoTestColors.Primary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            copyCoordinatesToClipboard(context, coordsText)
+                            Toast.makeText(
+                                context,
+                                localizedContext.getString(R.string.coords_copied),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ContentCopy,
+                            contentDescription = tr(R.string.cd_copy_coords),
+                            tint = GeoTestColors.TextMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
 
                 // Quick action row (Manual Coords / Save Favorite / Favorites List)
@@ -530,7 +632,7 @@ fun GeoTestScreen(
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.GpsFixed,
+                            imageVector = Icons.Filled.Edit,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
@@ -669,9 +771,16 @@ fun GeoTestScreen(
         ManualCoordinateDialog(
             initialPoint = state.selectedPoint,
             onDismiss = { showManualDialog = false },
-            onApply = { lat, lng, label ->
-                onApplyManualPoint(lat, lng, label)
+            onApply = { lat, lng, label, saveAsFav ->
+                onApplyManualPoint(lat, lng, label, saveAsFav)
                 showManualDialog = false
+                if (saveAsFav && label.isNotBlank()) {
+                    Toast.makeText(
+                        context,
+                        localizedContext.getString(R.string.toast_fav_saved, label),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             }
         )
     }
@@ -701,6 +810,16 @@ fun GeoTestScreen(
             onSelect = { fav ->
                 onSelectFavorite(fav)
                 showFavoritesSheet = false
+            },
+            onTogglePinned = { fav ->
+                val ok = onToggleFavoritePinned(fav)
+                if (!ok) {
+                    Toast.makeText(
+                        context,
+                        localizedContext.getString(R.string.toast_fav_pin_limit),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             },
             onRename = onRenameFavorite,
             onDelete = { fav ->

@@ -26,10 +26,15 @@
     <string name="lang_short_ms">BM</string>
     <string name="lang_english">English</string>
     <string name="lang_malay">Bahasa Melayu</string>
-    <string name="map_tap_hint">Tap anywhere on the map to move the pin</string>
+    <string name="map_tap_hint">Tap map or here to type coordinates</string>
     <string name="coords_copied">Coordinates copied</string>
+    <string name="clipboard_empty">Clipboard is empty</string>
     <string name="cd_settings">Settings</string>
     <string name="cd_copy_coords">Copy coordinates</string>
+    <string name="cd_edit_coords">Type coordinates manually</string>
+    <string name="cd_paste_coords">Paste from clipboard</string>
+    <string name="cd_clear">Clear</string>
+    <string name="cd_pin_favorite">Pin to floating bar</string>
     <string name="cd_center_pin">Center on pin</string>
     <string name="cd_map_style">Switch map style</string>
     <string name="cd_zoom_in">Zoom in</string>
@@ -41,11 +46,12 @@
     <string name="action_stop_mock">Stop Mock</string>
     <string name="action_move_mock">Move Here</string>
     <string name="action_stop_short">Stop</string>
-    <string name="action_manual">Coords</string>
+    <string name="action_manual">Manual</string>
     <string name="action_save">Save</string>
     <string name="action_favorites">Saved</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_apply">Apply</string>
+    <string name="action_pin_location">Pin Location</string>
     <string name="action_delete">Delete</string>
     <string name="action_grant">Grant</string>
     <string name="action_open_dev">Open Settings</string>
@@ -57,7 +63,7 @@
     <string name="warn_location_perm">Location permission is required to start mock GPS.</string>
     <string name="warn_mock_app">Select GeoTest as the mock location app in Developer Options.</string>
     <string name="warn_map_load_failed">Map style failed to load. Tap to switch style or retry.</string>
-    <string name="err_invalid_coords">Invalid coordinates. Use format like 3.1390, 101.6869.</string>
+    <string name="err_invalid_coords">Invalid coordinates. Use format like 5.34500, 115.74467.</string>
     <string name="err_location_perm">Location permission is missing.</string>
     <string name="err_mock_not_selected">GeoTest is not selected in Developer Options.</string>
     <string name="err_provider">Unable to register mock GPS provider.</string>
@@ -65,15 +71,18 @@
     <string name="err_dev_options_open">Could not open Developer Options automatically.</string>
 
     <!-- Manual Coordinate Dialog -->
-    <string name="dialog_manual_title">Enter Coordinates</string>
-    <string name="dialog_manual_hint">Paste \"lat, lng\" (e.g. from Google Maps) or enter latitude &amp; longitude.</string>
+    <string name="dialog_manual_title">Type Coordinates</string>
+    <string name="dialog_manual_hint">Paste "lat, lng" from clipboard or type latitude and longitude manually.</string>
     <string name="field_paste_coords">Quick paste (lat, lng)</string>
     <string name="field_latitude">Latitude (-90 to 90)</string>
     <string name="field_longitude">Longitude (-180 to 180)</string>
     <string name="field_label_optional">Label (optional)</string>
+    <string name="manual_preview_valid">Valid: %1$s</string>
+    <string name="manual_save_as_favorite">Also save to Favorites</string>
 
     <!-- Favorites -->
     <string name="fav_sheet_title">Favorite Locations</string>
+    <string name="fav_pin_hint">Star up to %2$d spots to pin on map bar (%1$d/%2$d pinned)</string>
     <string name="fav_search_hint">Search saved locations…</string>
     <string name="fav_empty_title">No saved locations yet</string>
     <string name="fav_empty_body">Drop a pin on the map and tap Save to keep quick jump spots here.</string>
@@ -86,6 +95,7 @@
     <string name="dialog_delete_fav_body">Remove \"%1$s\" from your saved locations?</string>
     <string name="toast_fav_saved">Saved \"%1$s\"</string>
     <string name="toast_fav_deleted">Deleted \"%1$s\"</string>
+    <string name="toast_fav_pin_limit">Maximum 3 pinned favorites. Unpin one first.</string>
 
     <!-- Settings Sheet -->
     <string name="settings_title">Settings</string>
