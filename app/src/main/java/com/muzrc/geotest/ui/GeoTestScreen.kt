@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MyLocation
@@ -50,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,11 +77,14 @@ import com.muzrc.geotest.ui.components.ManualCoordinateDialog
 import com.muzrc.geotest.ui.components.MapControlHandle
 import com.muzrc.geotest.ui.components.SettingsSheet
 import com.muzrc.geotest.ui.theme.GeoTestColors
+import com.muzrc.geotest.updater.UpdatePhase
 import com.muzrc.geotest.util.MockLocationHelper
 
 @Composable
 fun GeoTestScreen(
     state: GeoTestUiState,
+    openSettingsTrigger: Int,
+    onSettingsTriggerConsumed: () -> Unit,
     onMapTap: (Double, Double) -> Unit,
     onApplyManualPoint: (Double, Double, String) -> Unit,
     onSelectFavorite: (FavoriteLocation) -> Unit,
@@ -100,7 +106,12 @@ fun GeoTestScreen(
     onClearError: () -> Unit,
     onRequestLocationPermission: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
-    onOpenDeveloperOptions: () -> Unit
+    onOpenDeveloperOptions: () -> Unit,
+    onOpenUnknownSources: () -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onStartUpdateDownload: () -> Unit,
+    onCancelUpdateDownload: () -> Unit,
+    onInstallDownloadedUpdate: () -> Unit
 ) {
     val context = LocalContext.current
     val localizedContext = LocalLocalizedContext.current
@@ -111,6 +122,13 @@ fun GeoTestScreen(
     var showFavoritesSheet by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
 
+    LaunchedEffect(openSettingsTrigger) {
+        if (openSettingsTrigger > 0) {
+            showSettingsSheet = true
+            onSettingsTriggerConsumed()
+        }
+    }
+
     val coordsText = remember(state.selectedPoint.latitude, state.selectedPoint.longitude) {
         MockLocationHelper.formatCoordinates(
             state.selectedPoint.latitude,
@@ -118,6 +136,11 @@ fun GeoTestScreen(
             decimals = 5
         )
     }
+
+    val showUpdateBadgeDot = state.updateState.phase == UpdatePhase.UPDATE_AVAILABLE ||
+        state.updateState.phase == UpdatePhase.READY_TO_INSTALL ||
+        state.updateState.phase == UpdatePhase.NEEDS_INSTALL_PERMISSION ||
+        state.updateState.phase == UpdatePhase.DOWNLOADING
 
     Box(modifier = Modifier.fillMaxSize()) {
         // 1. Full-screen interactive MapLibre map
@@ -216,12 +239,24 @@ fun GeoTestScreen(
                         )
                     }
 
-                    IconButton(onClick = { showSettingsSheet = true }) {
-                        Icon(
-                            imageVector = Icons.Filled.Settings,
-                            contentDescription = tr(R.string.cd_settings),
-                            tint = GeoTestColors.TextPrimary
-                        )
+                    Box {
+                        IconButton(onClick = { showSettingsSheet = true }) {
+                            Icon(
+                                imageVector = Icons.Filled.Settings,
+                                contentDescription = tr(R.string.cd_settings),
+                                tint = GeoTestColors.TextPrimary
+                            )
+                        }
+                        if (showUpdateBadgeDot) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = (-9).dp, y = 9.dp)
+                                    .clip(CircleShape)
+                                    .background(GeoTestColors.Emerald)
+                            )
+                        }
                     }
                 }
             }
@@ -268,6 +303,86 @@ fun GeoTestScreen(
                     textColor = GeoTestColors.TextPrimary,
                     onAction = onClearError
                 )
+            }
+
+            // Live update status banner when downloading or ready to install (if Settings closed)
+            AnimatedVisibility(
+                visible = !showSettingsSheet && (
+                    state.updateState.phase == UpdatePhase.DOWNLOADING ||
+                        state.updateState.phase == UpdatePhase.READY_TO_INSTALL ||
+                        state.updateState.phase == UpdatePhase.NEEDS_INSTALL_PERMISSION
+                    )
+            ) {
+                val phase = state.updateState.phase
+                val bannerText = when (phase) {
+                    UpdatePhase.DOWNLOADING -> tr(
+                        R.string.update_banner_downloading,
+                        state.updateState.progressPercent
+                    )
+                    UpdatePhase.NEEDS_INSTALL_PERMISSION -> tr(R.string.update_perm_needed_body)
+                    else -> tr(
+                        R.string.update_ready_body,
+                        state.updateState.releaseInfo?.tagName ?: ""
+                    )
+                }
+                val actionLabel = when (phase) {
+                    UpdatePhase.DOWNLOADING -> tr(R.string.cd_settings)
+                    UpdatePhase.NEEDS_INSTALL_PERMISSION -> tr(R.string.btn_allow_install)
+                    else -> tr(R.string.btn_install_now)
+                }
+                val bgColor = when (phase) {
+                    UpdatePhase.DOWNLOADING -> GeoTestColors.Primary.copy(alpha = 0.95f)
+                    UpdatePhase.NEEDS_INSTALL_PERMISSION -> GeoTestColors.Amber.copy(alpha = 0.95f)
+                    else -> GeoTestColors.Emerald.copy(alpha = 0.95f)
+                }
+                val fgColor = if (phase == UpdatePhase.DOWNLOADING) {
+                    GeoTestColors.TextPrimary
+                } else {
+                    GeoTestColors.Background
+                }
+                Surface(
+                    color = bgColor,
+                    shape = RoundedCornerShape(14.dp),
+                    shadowElevation = 4.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Download,
+                            contentDescription = null,
+                            tint = fgColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = bannerText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = fgColor,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = {
+                                when (phase) {
+                                    UpdatePhase.DOWNLOADING -> showSettingsSheet = true
+                                    UpdatePhase.NEEDS_INSTALL_PERMISSION -> onOpenUnknownSources()
+                                    else -> onInstallDownloadedUpdate()
+                                }
+                            }
+                        ) {
+                            Text(
+                                text = actionLabel,
+                                color = fgColor,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -607,13 +722,20 @@ fun GeoTestScreen(
             hasLocationPermission = state.hasLocationPermission,
             hasNotificationPermission = state.hasNotificationPermission,
             isMockAppSelected = state.isMockAppSelected,
+            canInstallUpdates = state.canInstallUpdates,
+            updateState = state.updateState,
             onDismiss = { showSettingsSheet = false },
             onLanguageChange = onLanguageChange,
             onIntervalChange = onIntervalChange,
             onMapStyleChange = onMapStyleChange,
             onRequestLocationPermission = onRequestLocationPermission,
             onRequestNotificationPermission = onRequestNotificationPermission,
-            onOpenDeveloperOptions = onOpenDeveloperOptions
+            onOpenDeveloperOptions = onOpenDeveloperOptions,
+            onOpenUnknownSources = onOpenUnknownSources,
+            onCheckForUpdates = onCheckForUpdates,
+            onStartUpdateDownload = onStartUpdateDownload,
+            onCancelUpdateDownload = onCancelUpdateDownload,
+            onInstallDownloadedUpdate = onInstallDownloadedUpdate
         )
     }
 }

@@ -11,13 +11,23 @@ import com.muzrc.geotest.data.model.GeoPoint
 import com.muzrc.geotest.data.model.MockError
 import com.muzrc.geotest.data.model.MockLocationState
 import com.muzrc.geotest.state.MockStateStore
+import com.muzrc.geotest.updater.UpdateChecker
+import com.muzrc.geotest.updater.UpdateErrorReason
+import com.muzrc.geotest.updater.UpdateInstallerHelper
+import com.muzrc.geotest.updater.UpdatePhase
+import com.muzrc.geotest.updater.UpdateStateStore
+import com.muzrc.geotest.updater.UpdateUiState
 import com.muzrc.geotest.util.MockLocationHelper
 import com.muzrc.geotest.util.NotificationChannels
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 import kotlin.math.abs
 
 data class CameraMoveRequest(
@@ -42,7 +52,9 @@ data class GeoTestUiState(
     val isMockAppSelected: Boolean = false,
     val hasLocationPermission: Boolean = false,
     val hasNotificationPermission: Boolean = true,
+    val canInstallUpdates: Boolean = false,
     val mockState: MockLocationState = MockLocationState(),
+    val updateState: UpdateUiState = UpdateUiState(),
     val mapStyle: GeoMapStyle = GeoMapStyle.LIBERTY,
     val mapLoadError: Boolean = false,
     val cameraMoveRequest: CameraMoveRequest? = null
@@ -69,6 +81,7 @@ class GeoTestViewModel(application: Application) : AndroidViewModel(application)
     private val appPrefs = AppPreferences(application)
     private val favoritesRepo = FavoritesRepository(application)
     private var nextCameraRequestId = 1L
+    private var updateCheckJob: Job? = null
 
     private val _uiState = MutableStateFlow(buildInitialState(application))
     val uiState: StateFlow<GeoTestUiState> = _uiState.asStateFlow()
@@ -80,6 +93,17 @@ class GeoTestViewModel(application: Application) : AndroidViewModel(application)
                     current.copy(mockState = mockState)
                 }
             }
+        }
+        viewModelScope.launch {
+            UpdateStateStore.state.collect { updateState ->
+                _uiState.update { current ->
+                    current.copy(updateState = updateState)
+                }
+            }
+        }
+        // Clean stale/already-installed APK caches in background so app startup stays instant
+        viewModelScope.launch(Dispatchers.IO) {
+            UpdateInstallerHelper.cleanupStaleUpdates(application, removeFinalIfOlderOrEqual = true)
         }
     }
 
@@ -104,7 +128,9 @@ class GeoTestViewModel(application: Application) : AndroidViewModel(application)
             isMockAppSelected = MockLocationHelper.isMockLocationAppSelected(app),
             hasLocationPermission = MockLocationHelper.hasLocationPermission(app),
             hasNotificationPermission = MockLocationHelper.hasNotificationPermission(app),
-            mockState = MockStateStore.state.value
+            canInstallUpdates = UpdateInstallerHelper.canRequestPackageInstalls(app),
+            mockState = MockStateStore.state.value,
+            updateState = UpdateStateStore.state.value
         )
     }
 
@@ -114,9 +140,132 @@ class GeoTestViewModel(application: Application) : AndroidViewModel(application)
             current.copy(
                 isMockAppSelected = MockLocationHelper.isMockLocationAppSelected(app),
                 hasLocationPermission = MockLocationHelper.hasLocationPermission(app),
-                hasNotificationPermission = MockLocationHelper.hasNotificationPermission(app)
+                hasNotificationPermission = MockLocationHelper.hasNotificationPermission(app),
+                canInstallUpdates = UpdateInstallerHelper.canRequestPackageInstalls(app)
             )
         }
+    }
+
+    fun onAppResumed() {
+        UpdateStateStore.isAppInForeground.set(true)
+        refreshPermissions()
+
+        val app = getApplication<Application>()
+        val update = UpdateStateStore.state.value
+        val apkPath = update.downloadedApkPath ?: return
+        if (!update.pendingAutoInstall) return
+
+        val apkFile = File(apkPath)
+        if (!apkFile.exists()) return
+
+        if (update.phase == UpdatePhase.NEEDS_INSTALL_PERMISSION ||
+            update.phase == UpdatePhase.READY_TO_INSTALL
+        ) {
+            if (UpdateInstallerHelper.canRequestPackageInstalls(app)) {
+                viewModelScope.launch {
+                    // Brief settle delay prevents OEM installer freeze on resume
+                    delay(250L)
+                    val launched = UpdateInstallerHelper.launchApkInstallerSafely(app, apkFile)
+                    if (launched) {
+                        UpdateStateStore.setReadyToInstall(
+                            info = update.releaseInfo ?: return@launch,
+                            apkPath = apkPath,
+                            autoInstallPending = false
+                        )
+                    } else {
+                        UpdateStateStore.setError(
+                            reason = UpdateErrorReason.INSTALL_LAUNCH_FAILED,
+                            detail = apkFile.name,
+                            info = update.releaseInfo
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun onAppPaused() {
+        UpdateStateStore.isAppInForeground.set(false)
+    }
+
+    fun checkForUpdates() {
+        val currentPhase = UpdateStateStore.state.value.phase
+        if (currentPhase == UpdatePhase.CHECKING ||
+            currentPhase == UpdatePhase.DOWNLOADING ||
+            currentPhase == UpdatePhase.VERIFYING
+        ) {
+            return
+        }
+
+        updateCheckJob?.cancel()
+        UpdateStateStore.setChecking()
+        updateCheckJob = viewModelScope.launch {
+            when (val result = UpdateChecker.checkLatestRelease()) {
+                is UpdateChecker.Result.UpdateAvailable -> {
+                    UpdateStateStore.setUpdateAvailable(result.release)
+                }
+                is UpdateChecker.Result.UpToDate -> {
+                    UpdateStateStore.setUpToDate()
+                }
+                is UpdateChecker.Result.NoReleasesYet -> {
+                    UpdateStateStore.setNoReleasesYet()
+                }
+                is UpdateChecker.Result.RateLimited -> {
+                    UpdateStateStore.setError(UpdateErrorReason.RATE_LIMITED)
+                }
+                is UpdateChecker.Result.Failure -> {
+                    UpdateStateStore.setError(result.reason, result.detail)
+                }
+            }
+        }
+    }
+
+    fun startUpdateDownload() {
+        val app = getApplication<Application>()
+        val release = UpdateStateStore.state.value.releaseInfo ?: return
+        UpdateInstallerHelper.startDownloadService(app, release)
+    }
+
+    fun cancelUpdateDownload() {
+        UpdateInstallerHelper.cancelDownloadService(getApplication())
+    }
+
+    fun installDownloadedUpdate() {
+        val app = getApplication<Application>()
+        val update = UpdateStateStore.state.value
+        val apkPath = update.downloadedApkPath ?: return
+        val apkFile = File(apkPath)
+        if (!apkFile.exists()) {
+            UpdateStateStore.setError(UpdateErrorReason.INVALID_APK, info = update.releaseInfo)
+            return
+        }
+
+        if (!UpdateInstallerHelper.canRequestPackageInstalls(app)) {
+            update.releaseInfo?.let {
+                UpdateStateStore.setNeedsInstallPermission(it, apkPath)
+            }
+            UpdateInstallerHelper.openUnknownSourcesSettings(app)
+            return
+        }
+
+        val launched = UpdateInstallerHelper.launchApkInstallerSafely(
+            context = app,
+            apkFile = apkFile,
+            bypassCooldown = true
+        )
+        if (launched) {
+            UpdateStateStore.consumePendingAutoInstall()
+        } else {
+            UpdateStateStore.setError(
+                reason = UpdateErrorReason.INSTALL_LAUNCH_FAILED,
+                detail = apkFile.name,
+                info = update.releaseInfo
+            )
+        }
+    }
+
+    fun openInstallUnknownSources() {
+        UpdateInstallerHelper.openUnknownSourcesSettings(getApplication())
     }
 
     fun selectMapPoint(latitude: Double, longitude: Double) {
@@ -222,6 +371,7 @@ class GeoTestViewModel(application: Application) : AndroidViewModel(application)
         val app = getApplication<Application>()
         appPrefs.setLanguage(language)
         NotificationChannels.createMockLocationChannel(app)
+        NotificationChannels.createUpdateChannels(app)
         _uiState.update { it.copy(language = language) }
         val currentMock = MockStateStore.state.value
         val activePoint = currentMock.activePoint

@@ -7,6 +7,6 @@ class GeoTestApp : Application() {
     override fun onCreate() {
         super.onCreate()
         NotificationChannels.createMockLocationChannel(this)
-        // Phase 4 will initialize update download notification channel here.
+        NotificationChannels.createUpdateChannels(this)
     }
 }

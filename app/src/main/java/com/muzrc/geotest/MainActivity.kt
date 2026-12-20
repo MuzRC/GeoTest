@@ -1,6 +1,7 @@
 package com.muzrc.geotest
 
 import android.Manifest
+import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -15,6 +16,8 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -30,6 +33,7 @@ import com.muzrc.geotest.util.MockLocationHelper
 class MainActivity : ComponentActivity() {
 
     private val viewModel: GeoTestViewModel by viewModels()
+    private var openSettingsTrigger by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,6 +41,10 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
+
+        if (intent?.getBooleanExtra(EXTRA_OPEN_UPDATES, false) == true) {
+            openSettingsTrigger++
+        }
 
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -55,11 +63,13 @@ class MainActivity : ComponentActivity() {
                 viewModel.refreshPermissions()
             }
 
-            // Re-check Developer Options mock selection whenever user returns to app
+            // Track foreground state for safe auto-install and re-check permissions on resume
             DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_RESUME) {
-                        viewModel.refreshPermissions()
+                    when (event) {
+                        Lifecycle.Event.ON_RESUME -> viewModel.onAppResumed()
+                        Lifecycle.Event.ON_PAUSE -> viewModel.onAppPaused()
+                        else -> Unit
                     }
                 }
                 lifecycleOwner.lifecycle.addObserver(observer)
@@ -82,6 +92,8 @@ class MainActivity : ComponentActivity() {
                 ProvideLocalizedLanguage(language = state.language) {
                     GeoTestScreen(
                         state = state,
+                        openSettingsTrigger = openSettingsTrigger,
+                        onSettingsTriggerConsumed = { openSettingsTrigger = 0 },
                         onMapTap = viewModel::selectMapPoint,
                         onApplyManualPoint = viewModel::applyManualPoint,
                         onSelectFavorite = viewModel::selectFavorite,
@@ -141,10 +153,36 @@ class MainActivity : ComponentActivity() {
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
-                        }
+                        },
+                        onOpenUnknownSources = viewModel::openInstallUnknownSources,
+                        onCheckForUpdates = viewModel::checkForUpdates,
+                        onStartUpdateDownload = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                !MockLocationHelper.hasNotificationPermission(context)
+                            ) {
+                                notificationPermissionLauncher.launch(
+                                    Manifest.permission.POST_NOTIFICATIONS
+                                )
+                            }
+                            viewModel.startUpdateDownload()
+                        },
+                        onCancelUpdateDownload = viewModel::cancelUpdateDownload,
+                        onInstallDownloadedUpdate = viewModel::installDownloadedUpdate
                     )
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_UPDATES, false)) {
+            openSettingsTrigger++
+        }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_UPDATES = "com.muzrc.geotest.extra.OPEN_UPDATES"
     }
 }

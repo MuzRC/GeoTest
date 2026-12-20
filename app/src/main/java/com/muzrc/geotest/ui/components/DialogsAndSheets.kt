@@ -21,20 +21,27 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -63,6 +70,10 @@ import com.muzrc.geotest.data.model.GeoPoint
 import com.muzrc.geotest.ui.GeoMapStyle
 import com.muzrc.geotest.ui.theme.GeoTestColors
 import com.muzrc.geotest.ui.tr
+import com.muzrc.geotest.updater.UpdateErrorReason
+import com.muzrc.geotest.updater.UpdateInstallerHelper
+import com.muzrc.geotest.updater.UpdatePhase
+import com.muzrc.geotest.updater.UpdateUiState
 import com.muzrc.geotest.util.CoordinateParser
 import com.muzrc.geotest.util.MockLocationHelper
 import java.util.Locale
@@ -470,13 +481,20 @@ fun SettingsSheet(
     hasLocationPermission: Boolean,
     hasNotificationPermission: Boolean,
     isMockAppSelected: Boolean,
+    canInstallUpdates: Boolean,
+    updateState: UpdateUiState,
     onDismiss: () -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
     onIntervalChange: (Long) -> Unit,
     onMapStyleChange: (GeoMapStyle) -> Unit,
     onRequestLocationPermission: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
-    onOpenDeveloperOptions: () -> Unit
+    onOpenDeveloperOptions: () -> Unit,
+    onOpenUnknownSources: () -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onStartUpdateDownload: () -> Unit,
+    onCancelUpdateDownload: () -> Unit,
+    onInstallDownloadedUpdate: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val intervalOptions = listOf(
@@ -626,53 +644,452 @@ fun SettingsSheet(
                     onAction = onOpenDeveloperOptions,
                     showActionEvenWhenReady = true
                 )
+                PermissionRow(
+                    label = tr(R.string.perm_unknown_sources),
+                    isReady = canInstallUpdates,
+                    actionLabel = tr(R.string.action_open_dev),
+                    onAction = onOpenUnknownSources,
+                    showActionEvenWhenReady = false
+                )
             }
 
             HorizontalDivider(color = GeoTestColors.Outline)
 
-            // Manual updater slot (activated in Phase 4)
-            Surface(
-                color = GeoTestColors.SurfaceElevated,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
+            // Phase 4: Active Manual In-App Updater Card
+            UpdaterCard(
+                updateState = updateState,
+                onCheckForUpdates = onCheckForUpdates,
+                onStartUpdateDownload = onStartUpdateDownload,
+                onCancelUpdateDownload = onCancelUpdateDownload,
+                onInstallDownloadedUpdate = onInstallDownloadedUpdate,
+                onOpenUnknownSources = onOpenUnknownSources
+            )
+        }
+    }
+}
+
+@Composable
+private fun UpdaterCard(
+    updateState: UpdateUiState,
+    onCheckForUpdates: () -> Unit,
+    onStartUpdateDownload: () -> Unit,
+    onCancelUpdateDownload: () -> Unit,
+    onInstallDownloadedUpdate: () -> Unit,
+    onOpenUnknownSources: () -> Unit
+) {
+    Surface(
+        color = GeoTestColors.SurfaceElevated,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = tr(R.string.settings_section_updates),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Surface(
-                            color = GeoTestColors.Amber.copy(alpha = 0.2f),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                text = tr(R.string.badge_phase4),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = GeoTestColors.Amber,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Filled.SystemUpdate,
+                        contentDescription = null,
+                        tint = GeoTestColors.Primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = tr(R.string.updater_phase4_note),
+                        text = tr(R.string.settings_section_updates),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Text(
+                    text = "v${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = GeoTestColors.TextSecondary
+                )
+            }
+
+            when (updateState.phase) {
+                UpdatePhase.IDLE -> {
+                    Text(
+                        text = tr(R.string.updater_idle_desc),
                         style = MaterialTheme.typography.bodySmall,
                         color = GeoTestColors.TextSecondary
                     )
-                    OutlinedButton(
-                        onClick = {},
-                        enabled = false,
+                    Button(
+                        onClick = onCheckForUpdates,
                         modifier = Modifier.fillMaxWidth()
                     ) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(tr(R.string.btn_check_updates))
+                    }
+                }
+
+                UpdatePhase.CHECKING -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = GeoTestColors.Primary
+                        )
+                        Text(
+                            text = tr(R.string.update_checking),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = GeoTestColors.TextSecondary
+                        )
+                    }
+                }
+
+                UpdatePhase.UP_TO_DATE -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = GeoTestColors.Emerald,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = tr(R.string.update_up_to_date, BuildConfig.VERSION_NAME),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = GeoTestColors.Emerald
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onCheckForUpdates,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(tr(R.string.btn_check_again))
+                    }
+                }
+
+                UpdatePhase.NO_RELEASES_YET -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Info,
+                            contentDescription = null,
+                            tint = GeoTestColors.Primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = tr(R.string.update_no_releases),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = GeoTestColors.TextSecondary
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onCheckForUpdates,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(tr(R.string.btn_check_again))
+                    }
+                }
+
+                UpdatePhase.UPDATE_AVAILABLE, UpdatePhase.CANCELLED -> {
+                    val info = updateState.releaseInfo
+                    if (info != null) {
+                        Text(
+                            text = tr(R.string.update_available_title, info.tagName),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = GeoTestColors.Emerald
+                        )
+                        val sizeText = if (info.apkSizeBytes > 0L) {
+                            UpdateInstallerHelper.formatBytes(info.apkSizeBytes)
+                        } else {
+                            "APK"
+                        }
+                        Text(
+                            text = "${info.apkName} · $sizeText",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = GeoTestColors.TextSecondary
+                        )
+                        if (info.releaseNotes.isNotBlank()) {
+                            Text(
+                                text = info.releaseNotes,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = GeoTestColors.TextSecondary,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (updateState.phase == UpdatePhase.CANCELLED) {
+                            Text(
+                                text = tr(R.string.update_cancelled),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = GeoTestColors.Amber
+                            )
+                        }
+                        Text(
+                            text = tr(R.string.update_screen_off_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = GeoTestColors.TextMuted
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = onStartUpdateDownload,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = GeoTestColors.Emerald,
+                                    contentColor = GeoTestColors.Background
+                                ),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Download,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = tr(R.string.btn_download_install),
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            IconButton(onClick = onCheckForUpdates) {
+                                Icon(
+                                    imageVector = Icons.Filled.Refresh,
+                                    contentDescription = tr(R.string.btn_check_again),
+                                    tint = GeoTestColors.TextSecondary
+                                )
+                            }
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = onCheckForUpdates,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(tr(R.string.btn_check_updates))
+                        }
+                    }
+                }
+
+                UpdatePhase.DOWNLOADING -> {
+                    val info = updateState.releaseInfo
+                    Text(
+                        text = tr(
+                            R.string.update_downloading_label,
+                            info?.tagName ?: ""
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = GeoTestColors.Primary
+                    )
+                    if (updateState.totalBytes > 0L) {
+                        LinearProgressIndicator(
+                            progress = { (updateState.progressPercent / 100f).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = GeoTestColors.Primary,
+                            trackColor = GeoTestColors.Outline
+                        )
+                        Text(
+                            text = tr(
+                                R.string.update_notif_progress,
+                                UpdateInstallerHelper.formatBytes(updateState.downloadedBytes),
+                                UpdateInstallerHelper.formatBytes(updateState.totalBytes),
+                                updateState.progressPercent
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = GeoTestColors.TextSecondary
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = GeoTestColors.Primary,
+                            trackColor = GeoTestColors.Outline
+                        )
+                        Text(
+                            text = tr(
+                                R.string.update_notif_progress_unknown,
+                                UpdateInstallerHelper.formatBytes(updateState.downloadedBytes)
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = GeoTestColors.TextSecondary
+                        )
+                    }
+                    Text(
+                        text = tr(R.string.update_screen_off_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = GeoTestColors.TextMuted
+                    )
+                    OutlinedButton(
+                        onClick = onCancelUpdateDownload,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(tr(R.string.action_cancel), color = GeoTestColors.Danger)
+                    }
+                }
+
+                UpdatePhase.VERIFYING -> {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = GeoTestColors.Emerald,
+                        trackColor = GeoTestColors.Outline
+                    )
+                    Text(
+                        text = tr(R.string.update_verifying),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = GeoTestColors.TextSecondary
+                    )
+                }
+
+                UpdatePhase.NEEDS_INSTALL_PERMISSION -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Warning,
+                            contentDescription = null,
+                            tint = GeoTestColors.Amber,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = tr(R.string.update_perm_needed_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = GeoTestColors.Amber
+                        )
+                    }
+                    Button(
+                        onClick = onOpenUnknownSources,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = GeoTestColors.Amber,
+                            contentColor = GeoTestColors.Background
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = tr(R.string.btn_allow_install),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                UpdatePhase.READY_TO_INSTALL -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = GeoTestColors.Emerald,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = tr(
+                                R.string.update_ready_body,
+                                updateState.releaseInfo?.tagName ?: ""
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = GeoTestColors.Emerald
+                        )
+                    }
+                    Button(
+                        onClick = onInstallDownloadedUpdate,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = GeoTestColors.Emerald,
+                            contentColor = GeoTestColors.Background
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = tr(R.string.btn_install_now),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                UpdatePhase.ERROR -> {
+                    val msg = when (updateState.errorReason) {
+                        UpdateErrorReason.RATE_LIMITED -> tr(R.string.update_err_rate_limit)
+                        UpdateErrorReason.NO_APK_ASSET -> tr(R.string.update_err_no_apk)
+                        UpdateErrorReason.INVALID_APK -> tr(R.string.update_err_invalid_apk)
+                        UpdateErrorReason.STORAGE -> tr(R.string.update_err_storage)
+                        UpdateErrorReason.TIMEOUT -> tr(R.string.update_err_timeout)
+                        UpdateErrorReason.INSTALL_LAUNCH_FAILED -> tr(R.string.update_err_install_launch)
+                        else -> tr(R.string.update_err_network)
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Error,
+                            contentDescription = null,
+                            tint = GeoTestColors.Danger,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = GeoTestColors.Danger
+                        )
+                    }
+                    val detail = updateState.errorDetail
+                    if (!detail.isNullOrBlank()) {
+                        Text(
+                            text = detail,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = GeoTestColors.TextMuted,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (updateState.errorReason == UpdateErrorReason.INSTALL_LAUNCH_FAILED &&
+                            !updateState.downloadedApkPath.isNullOrBlank()
+                        ) {
+                            Button(
+                                onClick = onInstallDownloadedUpdate,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(tr(R.string.btn_install_now))
+                            }
+                        } else if (updateState.releaseInfo != null &&
+                            updateState.errorReason != UpdateErrorReason.NO_APK_ASSET
+                        ) {
+                            Button(
+                                onClick = onStartUpdateDownload,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(tr(R.string.action_retry))
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = onCheckForUpdates,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(tr(R.string.btn_check_again))
+                        }
                     }
                 }
             }

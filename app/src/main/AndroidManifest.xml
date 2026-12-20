@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Network (MapLibre tiles & Phase 4 manual in-app updater) -->
+    <!-- Network (MapLibre tiles & manual in-app updater) -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
@@ -13,7 +13,7 @@
         android:name="android.permission.ACCESS_MOCK_LOCATION"
         tools:ignore="MockLocation,ProtectedPermissions" />
 
-    <!-- Foreground Services (Phase 2 mock GPS + Phase 4 screen-off APK download) -->
+    <!-- Foreground Services (Mock GPS + screen-off APK download) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
@@ -22,7 +22,7 @@
     <!-- Notifications (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- Manual in-app APK auto-install (Phase 4) -->
+    <!-- Manual in-app APK auto-install -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
@@ -46,14 +46,22 @@
             </intent-filter>
         </activity>
 
-        <!-- Phase 2: Dual-provider Mock GPS Foreground Service -->
+        <!-- Dual-provider Mock GPS Foreground Service -->
         <service
             android:name=".service.MockLocationService"
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="location" />
 
-        <!-- FileProvider for Phase 4 safe APK installation (content:// URI) -->
+        <!-- Manual In-App Updater Download Service (screen-off safe) -->
+        <service
+            android:name=".updater.UpdateDownloadService"
+            android:enabled="true"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- FileProvider for safe APK installation (content:// URI) -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -64,9 +72,6 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!--
-            Phase 4 will register: .updater.UpdateDownloadService (foregroundServiceType="dataSync")
-        -->
     </application>
 
 </manifest>
