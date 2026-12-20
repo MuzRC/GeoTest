@@ -1,10 +1,12 @@
 package com.muzrc.geotest
 
 import android.app.Application
+import com.muzrc.geotest.util.NotificationChannels
 
 class GeoTestApp : Application() {
     override fun onCreate() {
         super.onCreate()
-        // Phase 2 & Phase 4 will initialize notification channels here.
+        NotificationChannels.createMockLocationChannel(this)
+        // Phase 4 will initialize update download notification channel here.
     }
 }

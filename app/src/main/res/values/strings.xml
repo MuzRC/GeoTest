@@ -5,4 +5,14 @@
     <string name="phase1_ready_title">GeoTest Base Ready</string>
     <string name="phase1_ready_body">Phase 1 project setup complete. Dual-provider mock GPS engine, MapLibre UI, Favorites, and screen-off manual updater will be added in upcoming phases.</string>
     <string name="version_label">Version %1$s</string>
+
+    <!-- Phase 2: Mock GPS Service & Notifications -->
+    <string name="notif_channel_mock_name">Mock GPS Active</string>
+    <string name="notif_channel_mock_desc">Shows when GeoTest is actively overriding device location.</string>
+    <string name="mock_notif_title">Mock GPS Active</string>
+    <string name="mock_notif_title_named">Mocking: %1$s</string>
+    <string name="mock_notif_text_coords">Coordinates: %1$s</string>
+    <string name="mock_notif_text_coords_providers">Coordinates: %1$s (%2$s)</string>
+    <string name="mock_notif_starting">Preparing mock GPS providers…</string>
+    <string name="mock_notif_action_stop">Stop</string>
 </resources>

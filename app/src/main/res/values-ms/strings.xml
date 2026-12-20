@@ -5,4 +5,14 @@
     <string name="phase1_ready_title">Asas GeoTest Sedia</string>
     <string name="phase1_ready_body">Persediaan projek Fasa 1 selesai. Enjin GPS palsu dwi-sumber, antaramuka MapLibre, Lokasi Kegemaran, dan kemas kini manual skrin padam akan ditambah dalam fasa seterusnya.</string>
     <string name="version_label">Versi %1$s</string>
+
+    <!-- Fasa 2: Servis & Notifikasi Mock GPS -->
+    <string name="notif_channel_mock_name">Mock GPS Aktif</string>
+    <string name="notif_channel_mock_desc">Dipaparkan semasa GeoTest sedang menukar lokasi peranti.</string>
+    <string name="mock_notif_title">Mock GPS Aktif</string>
+    <string name="mock_notif_title_named">Lokasi Palsu: %1$s</string>
+    <string name="mock_notif_text_coords">Koordinat: %1$s</string>
+    <string name="mock_notif_text_coords_providers">Koordinat: %1$s (%2$s)</string>
+    <string name="mock_notif_starting">Menyediakan sumber mock GPS…</string>
+    <string name="mock_notif_action_stop">Henti</string>
 </resources>
