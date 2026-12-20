@@ -1,6 +1,6 @@
 ================================================================================
 PANDUAN HANDOFF AI — PROJEK GeoTest (MuzRC/GeoTest)
-Kemaskini Terakhir : 2026-12-20 (Fasa 5 Dijana — Koordinat Manual & Kegemaran Terapung)
+Kemaskini Terakhir : 2026-12-20 (Fasa 6 Dijana — Gabungan Workflow Release CI)
 Nama Fail Rasmi    : handoff.txt
 ================================================================================
 
@@ -32,10 +32,13 @@ PROFIL & KONFIGURASI PROJEK
 - Nama Aplikasi       : GeoTest
 - Repositori GitHub   : https://github.com/MuzRC/GeoTest (Branch: main)
 - Package Name        : com.muzrc.geotest
-- Versi Semasa        : 1.0.0 (versionCode = 1)
+- Versi Semasa        : Automatik dari bilangan commit GitHub Actions
+                        (1.0.<commit> bawah 100; 1.<minor>.<patch> mulai 100;
+                        fallback lokal 1.0.0 / versionCode = 1)
 - Teknologi           : Kotlin 2.0.21, Jetpack Compose (BOM 2024.10.01),
-                        AGP 8.7.2, Gradle 8.9, R8 full mode, JDK 17,
-                        OkHttp 4.12.0, MapLibre Android SDK 11.5.1
+                        AGP 8.7.2, Gradle 8.9, R8 full mode, JDK 21 (CI,
+                        sasaran bytecode JVM 17), OkHttp 4.12.0,
+                        MapLibre Android SDK 11.5.1
 - SDK                 : minSdk = 26, compileSdk = 35, targetSdk = 35
 - Peranti Ujian       : realme RMX3491 (Android 13 / API 33)
 - Bahasa Antaramuka   : Dwi-bahasa (Default English + toggle Bahasa Melayu)
@@ -44,21 +47,19 @@ PROFIL & KONFIGURASI PROJEK
     FusedLocationProviderClient) dengan ForegroundService & WakeLock
   * Peta interaktif MapLibre + pin lokasi + 3 gaya peta tanpa API key +
     butang Start / Move Here / Stop
-  * Taip koordinat manual dipertingkat (ketik kad koordinat / ikon Edit /
-    butang Manual/Taip): medan lat/lng menegak penuh, butang Tampal papan
-    keratan, suis ±, pecah automatik "lat, lng", pratonton sah & pilihan
-    simpan terus ke Kegemaran
-  * Lokasi Kegemaran terapung:
-    - Bar cip terapung di bawah bar atas (sehingga 3 lokasi disemat ★ atau
-      3 terkini secara automatik, contoh: Ninso, + limpahan "+N" ke senarai)
-    - Lencana penanda bintang terapung terus atas peta MapLibre (Bitmap
-      SymbolLayer tanpa bergantung font luar) + ketik penanda untuk lompat
-    - Sokongan serasi ke belakang JSON (data sedia ada seperti Ninso kekal)
+  * Taip koordinat manual dipertingkat (medan lat/lng menegak penuh, tampal
+    papan keratan, suis ±, pecah automatik "lat, lng", pratonton sah &
+    simpan terus ke Kegemaran)
+  * Lokasi Kegemaran terapung (bar cip sehingga 3 item disemat ★ / terkini +
+    lencana penanda bintang Bitmap SymbolLayer terus atas peta)
   * Kemas kini manual dalam aplikasi (GitHub Releases API MuzRC/GeoTest +
     UpdateDownloadService dataSync + PARTIAL_WAKE_LOCK + WifiLock + penstriman
     OkHttp + semakan integriti APK + FileProvider auto-install elak freeze)
-- Ciri DIBATALKAN     : Joystick terapung (dikeluarkan atas permintaan pengguna;
-                        tiada kebenaran SYSTEM_ALERT_WINDOW diperlukan)
+  * Workflow GitHub Actions gabungan (auto-versioning, Gemini 3.5 Flash Lite
+    release notes mesra pengguna Bahasa Melayu dengan fallback log commit,
+    JDK 21, Gradle 8.9, pengesahan apksigner, penerbitan GitHub Release
+    automatik, kemaskini version.json [skip ci], dan artifact 14 hari)
+- Ciri DIBATALKAN     : Joystick terapung (dikeluarkan atas permintaan pengguna)
 - GitHub Repository Secrets (NAMA SAHAJA — tiada nilai direkod):
   * GEMINI_API_KEY
   * KEY_ALIAS
@@ -161,7 +162,8 @@ GeoTest/
 │       └── gradle-wrapper.properties
 ├── gradle.properties
 ├── handoff.txt
-└── settings.gradle.kts
+├── settings.gradle.kts
+└── version.json                               (dijana automatik oleh CI pada main)
 
 ================================================================================
 REKOD STATUS KERJA
@@ -170,64 +172,63 @@ REKOD STATUS KERJA
 [A] SUDAH DILAKSANAKAN (COMPLETED)
 - Menyediakan repositori GitHub MuzRC/GeoTest dan 5 Repository Secrets.
 - Memuktamadkan nama fail panduan rasmi: handoff.txt.
-- Memuktamadkan skop aplikasi: Dwi-bahasa EN/BM, Simpan Lokasi Kegemaran,
-  tanpa Joystick, dan modul updater manual skrin padam.
-- [Fasa 1 — Dijana dalam GeoTest_Fase1.zip (32 fail)]:
-  * Konfigurasi Gradle root & app (R8, signing GitHub Actions), workflow
-    .github/workflows/build.yml, AndroidManifest.xml asas + FileProvider, tema,
-    network security config, ikon adaptive/mipmap, serta scaffold asas.
-- [Fasa 2 — Dijana dalam GeoTest_Fase2.zip (13 fail)]:
-  * Enjin Mock GPS dwi-sumber (LocationManager GPS+NETWORK +
-    FusedLocationProviderClient), AppPreferences, MockModels, MockStateStore,
-    LocaleHelper, NotificationChannels, MockLocationHelper, ic_stat_pin.xml.
-- [Fasa 3 — Dijana dalam GeoTest_Fase3.zip (13 fail)]:
-  * Antaramuka Jetpack Compose + MapLibre 11.5.1, FavoritesRepository,
-    CoordinateParser, suis dwi-bahasa EN/BM, helaian Tetapan & Kegemaran.
-- [Fasa 4 — Dijana dalam GeoTest_Fase4.zip (17 fail)]:
-  * STATUS SEMAKAN ARAHAN #8: LENGKAP & AKTIF (dikekalkan utuh dalam Fasa 5).
-  * Modul Updater manual GitHub Releases (UpdateChecker, UpdateDownloadService
-    dataSync + WakeLock + WifiLock, UpdateInstallerHelper FileProvider + elak
-    freeze, UpdateHttpClient, UpdateModels, UpdateStateStore) dan kad Tetapan.
-- Binaan Fasa 1–4 disahkan berjaya dijalankan pada realme RMX3491 melalui
-  tangkapan skrin pengguna (menunjukkan peta Beaufort Square / Secret Recipe
-  dan lokasi Kegemaran sedia ada "Ninso").
-- [Fasa 5 — Dijana dalam GeoTest_Fase5.zip (10 fail; hanya fail diubah)]:
-  * Data Kegemaran: FavoriteLocation.kt (+ isPinned = false) dan
-    FavoritesRepository.kt (serasi ke belakang JSON tanpa medan pinned, susun
-    item disemat di atas, togglePinned maksimum 3 lokasi).
-  * ViewModel: GeoTestViewModel.kt (+ floatingFavorites sehingga 3 item,
-    selectFavoriteById, toggleFavoritePinned, dan applyManualPoint menyokong
-    simpan terus ke Kegemaran).
-  * Peta MapLibre: GeoMapView.kt (lencana penanda bintang terapung Bitmap
-    SymbolLayer untuk setiap lokasi Kegemaran seperti Ninso tanpa bergantung
-    font luaran, warna bertukar biru/hijau bila dipilih/dimock, serta ketik
-    penanda terus memilih lokasi tersebut).
-  * Dialog & Helaian: DialogsAndSheets.kt (dialog Taip Koordinat disusun
-    menegak penuh, butang Tampal papan keratan, suis ±, pecah automatik
-    "lat, lng" pada kedua-dua medan, pratonton sah, kotak semak Simpan ke
-    Kegemaran; helaian Kegemaran ditambah ikon bintang ★ semat/nyahsemat
-    sehingga 3 lokasi; kad Updater Fasa 4 dikekalkan penuh).
-  * Skrin Utama & Kontras Bar Status: GeoTestScreen.kt (bar cip terapung
-    sehingga 3 lokasi Kegemaran di bawah bar atas + limpahan "+N", kad
-    koordinat bawah boleh diketik terus + ikon Edit untuk taip manual, ikon
-    Salin khusus) dan MainActivity.kt (betulkan bar status kepada ikon gelap
-    supaya jelas atas peta cerah).
-  * Rentetan EN/BM dikemaskini dalam res/values/strings.xml & values-ms/strings.xml.
+- [Fasa 1 — GeoTest_Fase1.zip (32 fail)]: Asas Gradle, R8, workflow awal,
+  Manifest, FileProvider, tema, ikon, dan scaffold asas.
+- [Fasa 2 — GeoTest_Fase2.zip (13 fail)]: Enjin Mock GPS dwi-sumber
+  (LocationManager GPS+NETWORK + FusedLocationProviderClient).
+- [Fasa 3 — GeoTest_Fase3.zip (13 fail)]: Antaramuka Jetpack Compose +
+  MapLibre 11.5.1, FavoritesRepository, CoordinateParser, suis EN/BM.
+- [Fasa 4 — GeoTest_Fase4.zip (17 fail)]:
+  * STATUS SEMAKAN ARAHAN #8: LENGKAP & AKTIF (dikekalkan utuh).
+  * Modul Updater manual GitHub Releases + muat turun skrin padam (dataSync,
+    WakeLock, WifiLock) + auto-install FileProvider elak freeze.
+- [Fasa 5 — GeoTest_Fase5.zip (10 fail)]: Koordinat manual menegak + tampal
+  papan keratan + suis ± + simpan terus ke Kegemaran, bar cip terapung
+  sehingga 3 lokasi Kegemaran, lencana penanda bintang atas peta, dan
+  pembaikan kontras ikon bar status.
+- [Fasa 6 — GeoTest_Fase6.zip (3 fail; hanya fail diubah)]:
+  * .github/workflows/build.yml: Menggabungkan bahagian sesuai daripada
+    workflow MYDataHub (android-release.yml.txt):
+    - FORCE_JAVASCRIPT_ACTIONS_TO_NODE24, pengawal [skip ci] & bot, dan
+      paths-ignore (**.md, handoff.txt, version.json).
+    - Auto-versioning berdasarkan bilangan commit (fetch-depth: 0) dengan
+      pembaikan peralihan >=100 (1.0.99 -> 1.1.0, bukan berulang ke 1.0.0).
+    - Penjanaan release notes Bahasa Melayu mesra pengguna guna Gemini 3.5
+      Flash Lite (GEMINI_API_KEY) + penapisan log version.json/merge +
+      sandaran automatik ke log commit jika API gagal.
+    - JDK 21 (zulu, setup-java@v5) + Gradle 8.9 (sepadan wrapper GeoTest).
+    - Langkah Rust/cargo-ndk daripada MYDataHub TIDAK dimasukkan kerana
+      GeoTest tidak menggunakan Rust/JNI.
+    - Fail sementara (release_notes.md, clean_notes.txt, dist APK) disimpan
+      di $RUNNER_TEMP supaya git pull --rebase bersih tanpa gangguan.
+    - Semakan ketat semua 4 secret keystore, binaan -PversionCode &
+      -PversionName, semakan/tandatangan bersyarat zipalign+apksigner,
+      apksigner verify --verbose, penerbitan GitHub Release automatik
+      (GeoTest-v<ver>-signed.apk), kemaskini version.json di branch main,
+      simpan artifact 14 hari, dan pembersihan keystore sentiasa berjalan.
+  * app/build.gradle.kts: Membaca -PversionCode dan -PversionName daripada
+    Gradle property supaya versi dalam APK & BuildConfig selari dengan tag
+    GitHub Release (penting untuk butang Check for Updates).
+  * handoff.txt: Dikemaskini dengan rekod Fasa 6 dan laluan version.json.
 
 [B] SEDANG DILAKSANAKAN (IN PROGRESS)
-- Menunggu pengguna ekstrak GeoTest_Fase5.zip, push ke GitHub melalui Termux,
-  dan sahkan binaan Fasa 5 hijau di GitHub Actions serta ujian pada realme RMX3491.
+- Menunggu pengguna ekstrak GeoTest_Fase6.zip, push ke GitHub melalui Termux,
+  dan sahkan workflow gabungan berjaya membina APK, menerbitkan GitHub Release
+  pertama (GeoTest-v1.0.X-signed.apk), serta menjana version.json.
 
 [C] DALAM PERANCANGAN (PLANNED)
-- Naikkan versionCode/versionName dalam app/build.gradle.kts (contoh 1.0.1) dan
-  terbitkan GitHub Release jika mahu menguji aliran penuh butang "Check for
-  Updates" dengan muat turun skrin padam & auto-install pada peranti sebenar.
-- Pembaikan lanjut jika ada maklum balas selepas ujian Fasa 5 di peranti.
+- Uji butang "Check for Updates" di dalam aplikasi selepas dua release/commit
+  baharu terbit untuk sahkan aliran penuh (muat turun skrin padam & auto-install
+  tanpa freeze) bersama release notes Gemini.
+- Pilihan masa depan jika perlu: tambah fallback pembacaan version.json dalam
+  UpdateChecker.kt jika API GitHub Releases pernah terkena had kadar (403/429).
 
 ================================================================================
 NOTA FAIL UNTUK SEMAKAN SETERUSNYA (ARAHAN #5)
 ================================================================================
-- Pastikan Fasa 1–4 sudah berada dalam repositori MuzRC/GeoTest (tiada fail
-  Fasa 1–4 yang tidak berubah dijana semula dalam Fasa 5).
-- Tiada fail tambahan perlu dihantar oleh pengguna buat masa ini.
+- Pastikan Fasa 1–5 sudah dipush sebelum mengekstrak GeoTest_Fase6.zip.
+- Tiada fail tambahan perlu dihantar semula oleh pengguna buat masa ini.
+- Mulai Fasa 6, setiap push ke branch main akan mencipta/mengemaskini GitHub
+  Release dan version.json; guna "[skip ci]" dalam mesej commit jika mahu
+  push perubahan kecil tanpa membina APK.
 ================================================================================

@@ -1,6 +1,7 @@
-name: Build GeoTest APK
+name: Build GeoTest Release APK
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
@@ -9,92 +10,295 @@ on:
     paths-ignore:
       - '**.md'
       - 'handoff.txt'
-  workflow_dispatch:
-    inputs:
-      create_release:
-        description: 'Create GitHub Release with APK'
-        required: false
-        type: boolean
-        default: false
+      - 'version.json'
 
 permissions:
   contents: write
 
+# Force JS actions to Node.js 24 to remove deprecation warnings
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
 jobs:
   build-release:
+    name: Build, Version & Publish Release
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'push' &&
+       github.actor != 'github-actions[bot]' &&
+       !contains(github.event.head_commit.message, '[skip ci]'))
 
     steps:
-      - name: Checkout repository
+      - name: 1. Checkout Repository
         uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
-          java-version: '17'
+          fetch-depth: 0
 
-      - name: Set up Gradle 8.9
+      - name: 2. Kira Versi & Jana Release Notes (Gemini 3.5 Flash Lite)
+        id: versioning
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          TOTAL_COMMITS=$(git rev-list --count HEAD)
+
+          # Monotonic versioning (fixes >=100 rollover: 1.0.99 -> 1.1.0)
+          if [ "$TOTAL_COMMITS" -ge 100 ]; then
+            MINOR=$((TOTAL_COMMITS / 100))
+            PATCH=$((TOTAL_COMMITS % 100))
+            APP_VERSION="1.${MINOR}.${PATCH}"
+          else
+            APP_VERSION="1.0.${TOTAL_COMMITS}"
+          fi
+
+          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$TOTAL_COMMITS" >> "$GITHUB_ENV"
+          export APP_VERSION
+          export VERSION_CODE
+
+          echo "Versi APK Dijana: v$APP_VERSION (Build Code: $TOTAL_COMMITS)"
+
+          python3 - << 'EOF'
+          import json, os, re, subprocess, urllib.request
+
+          app_ver = os.environ["APP_VERSION"]
+          api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+          out_dir = os.environ.get("RUNNER_TEMP", ".")
+
+          try:
+              last_tag = subprocess.check_output(
+                  ["git", "describe", "--tags", "--match", "v*", "--abbrev=0"],
+                  stderr=subprocess.DEVNULL
+              ).decode().strip()
+              raw_logs = subprocess.check_output(
+                  ["git", "log", f"{last_tag}..HEAD", "--pretty=format:- %s"]
+              ).decode().strip()
+          except Exception:
+              raw_logs = subprocess.check_output(
+                  ["git", "log", "-10", "--pretty=format:- %s"]
+              ).decode().strip()
+
+          if raw_logs:
+              cleaned_lines = []
+              for line in raw_logs.splitlines():
+                  if re.search(r"chore:\s*(kemaskini|update)\s+version\.json", line, flags=re.IGNORECASE):
+                      continue
+                  if re.search(r"Merge (branch|pull request)", line, flags=re.IGNORECASE):
+                      continue
+                  cleaned = re.sub(r"\s*\[(build-apk|build-patch|skip ci)\]\s*", " ", line, flags=re.IGNORECASE).strip()
+                  if cleaned and cleaned != "-":
+                      cleaned_lines.append(cleaned)
+              raw_logs = "\n".join(cleaned_lines)
+
+          if not raw_logs:
+              raw_logs = "- Penambahbaikan prestasi dan kestabilan aplikasi GeoTest."
+
+          ai_summary = ""
+          if api_key:
+              try:
+                  url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}"
+                  prompt = (
+                      "Tukarkan log commit teknikal berikut kepada nota kemas kini aplikasi (release notes) "
+                      "dalam Bahasa Melayu yang ringkas, mesra pengguna biasa, dan mudah difahami.\n"
+                      "Syarat:\n"
+                      "- Guna bullet point (- ).\n"
+                      "- Buang istilah teknikal pengaturcaraan, nama fail, atau hash commit.\n"
+                      "- Fokus kepada apa yang pengguna dapat atau masalah yang telah dibaiki.\n"
+                      "- Terus beri senarai bullet point tanpa ayat pengenalan atau penutup.\n\n"
+                      f"Log commit:\n{raw_logs}"
+                  )
+                  payload = json.dumps({
+                      "contents": [{"parts": [{"text": prompt}]}],
+                      "generationConfig": {
+                          "temperature": 0.4
+                      }
+                  }).encode("utf-8")
+
+                  req = urllib.request.Request(
+                      url,
+                      data=payload,
+                      headers={"Content-Type": "application/json"}
+                  )
+                  with urllib.request.urlopen(req, timeout=30) as resp:
+                      data = json.loads(resp.read().decode("utf-8"))
+                      ai_summary = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                  print("Berjaya menjana release notes menggunakan Gemini 3.5 Flash Lite!")
+              except Exception as e:
+                  print(f"Amaran Gemini API gagal ({e}), guna log asal sebagai sandaran.")
+                  ai_summary = raw_logs
+          else:
+              print("Amaran: GEMINI_API_KEY tiada, guna log asal sebagai sandaran.")
+              ai_summary = raw_logs
+
+          with open(os.path.join(out_dir, "clean_notes.txt"), "w", encoding="utf-8") as f:
+              f.write(ai_summary)
+
+          with open(os.path.join(out_dir, "release_notes.md"), "w", encoding="utf-8") as f:
+              f.write(f"### Apa Yang Baharu dalam GeoTest v{app_ver}\n\n")
+              f.write(f"{ai_summary}\n")
+          EOF
+
+      - name: 3. Setup Java JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'zulu'
+          java-version: '21'
+
+      - name: 4. Sediakan Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Decode release keystore
+      - name: 5. Semak & Nyahkod Secret Keystore
         id: keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "${{ runner.temp }}/release.keystore"
-            echo "keystore_path=${{ runner.temp }}/release.keystore" >> "$GITHUB_OUTPUT"
-            echo "Keystore decoded successfully."
-          else
-            echo "::warning::KEYSTORE_BASE64 is empty; build will use debug fallback signing."
-            echo "keystore_path=" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEY_ALIAS" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Satu atau lebih secret keystore (KEYSTORE_BASE64, KEY_ALIAS, STORE_PASSWORD, KEY_PASSWORD) tidak ditetapkan."
+            exit 1
           fi
+          KS_PATH="${{ runner.temp }}/release.keystore"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KS_PATH"
+          echo "keystore_path=$KS_PATH" >> "$GITHUB_OUTPUT"
+          echo "Keystore berjaya dinyahkod."
 
-      - name: Build release APK
+      - name: 6. Compile Release APK
         env:
           KEYSTORE_PATH: ${{ steps.keystore.outputs.keystore_path }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle --no-daemon assembleRelease
-
-      - name: Locate and rename APK
-        id: apk
         run: |
-          VERSION_NAME=$(grep -m1 'versionName = ' app/build.gradle.kts | sed 's/.*versionName = "\([^"]*\)".*/\1/')
-          APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
-          if [ -z "$APK_SRC" ]; then
-            echo "::error::Release APK not found!"
+          set -euo pipefail
+          gradle --no-daemon --stacktrace assembleRelease \
+            -PversionCode="${VERSION_CODE}" \
+            -PversionName="${APP_VERSION}"
+
+      - name: 7. Sediakan, Sign (jika perlu) & Sahkan APK
+        env:
+          KEYSTORE_PATH: ${{ steps.keystore.outputs.keystore_path }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          APK_DIR="app/build/outputs/apk/release"
+
+          if [ ! -d "$APK_DIR" ]; then
+            echo "::error::Folder $APK_DIR tidak wujud."
             exit 1
           fi
-          OUT_NAME="GeoTest-v${VERSION_NAME}-release.apk"
-          mkdir -p dist
-          cp "$APK_SRC" "dist/${OUT_NAME}"
-          echo "apk_path=dist/${OUT_NAME}" >> "$GITHUB_OUTPUT"
-          echo "apk_name=${OUT_NAME}" >> "$GITHUB_OUTPUT"
-          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
-          ls -lh "dist/${OUT_NAME}"
 
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ steps.apk.outputs.apk_name }}
-          path: ${{ steps.apk.outputs.apk_path }}
-          retention-days: 30
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          echo "Build-Tools Digunakan: $BUILD_TOOLS"
 
-      - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == true)
+          SRC_APK=$(find "$APK_DIR" -maxdepth 1 -type f -name "*.apk" | head -n 1)
+          if [ -z "$SRC_APK" ]; then
+            echo "::error::Tiada APK ditemui dalam $APK_DIR."
+            ls -la "$APK_DIR"
+            exit 1
+          fi
+
+          OUT_DIR="${{ runner.temp }}/dist"
+          mkdir -p "$OUT_DIR"
+          FINAL_APK_NAME="GeoTest-v${APP_VERSION}-signed.apk"
+          FINAL_APK_PATH="$OUT_DIR/$FINAL_APK_NAME"
+
+          if "$BUILD_TOOLS/apksigner" verify "$SRC_APK" >/dev/null 2>&1; then
+            echo "APK sudah ditandatangani oleh Gradle: $SRC_APK"
+            cp "$SRC_APK" "$FINAL_APK_PATH"
+          else
+            echo "APK belum ditandatangani, menjalankan zipalign & apksigner..."
+            ALIGNED_APK="${{ runner.temp }}/aligned.apk"
+            "$BUILD_TOOLS/zipalign" -v -p 4 "$SRC_APK" "$ALIGNED_APK"
+            "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE_PATH" \
+              --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass pass:"$STORE_PASSWORD" \
+              --key-pass pass:"$KEY_PASSWORD" \
+              --out "$FINAL_APK_PATH" \
+              "$ALIGNED_APK"
+            rm -f "$ALIGNED_APK"
+          fi
+
+          "$BUILD_TOOLS/apksigner" verify --verbose "$FINAL_APK_PATH"
+          ls -lh "$FINAL_APK_PATH"
+
+          echo "SIGNED_APK_PATH=$FINAL_APK_PATH" >> "$GITHUB_ENV"
+          echo "SIGNED_APK_NAME=$FINAL_APK_NAME" >> "$GITHUB_ENV"
+
+      - name: 8. Cipta GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v{0}', steps.apk.outputs.version_name) }}
-          name: "GeoTest v${{ steps.apk.outputs.version_name }}"
-          files: ${{ steps.apk.outputs.apk_path }}
-          generate_release_notes: true
+          tag_name: "v${{ env.APP_VERSION }}"
+          name: "GeoTest Release v${{ env.APP_VERSION }}"
+          body_path: ${{ runner.temp }}/release_notes.md
+          files: ${{ env.SIGNED_APK_PATH }}
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Clean up keystore
+      - name: 9. Kemaskini version.json di GitHub
+        if: github.ref == 'refs/heads/main'
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          python3 - << 'EOF'
+          import datetime, json, os
+
+          app_ver = os.environ["APP_VERSION"]
+          ver_code = int(os.environ["VERSION_CODE"])
+          repo = os.environ["GITHUB_REPOSITORY"]
+          apk_name = os.environ["SIGNED_APK_NAME"]
+          temp_dir = os.environ.get("RUNNER_TEMP", ".")
+
+          notes_path = os.path.join(temp_dir, "clean_notes.txt")
+          if os.path.exists(notes_path):
+              with open(notes_path, "r", encoding="utf-8") as f:
+                  clean_notes = f.read().strip()
+          else:
+              clean_notes = f"Kemaskini baharu GeoTest v{app_ver}"
+
+          payload = {
+              "latestVersion": app_ver,
+              "versionCode": ver_code,
+              "releaseNotes": clean_notes,
+              "downloadUrl": f"https://github.com/{repo}/releases/download/v{app_ver}/{apk_name}",
+              "updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat()
+          }
+          with open("version.json", "w", encoding="utf-8") as f:
+              json.dump(payload, f, indent=2, ensure_ascii=False)
+              f.write("\n")
+          EOF
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add version.json
+          if ! git diff --staged --quiet; then
+            git commit -m "chore: kemaskini version.json ke v${APP_VERSION} (build ${VERSION_CODE}) [skip ci]"
+            TARGET_BRANCH="${GITHUB_REF_NAME:-main}"
+            git pull --rebase origin "${TARGET_BRANCH}"
+            git push origin "HEAD:${TARGET_BRANCH}"
+          else
+            echo "version.json tidak berubah, langkau commit."
+          fi
+
+      - name: 10. Simpan ke Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: GeoTest-v${{ env.APP_VERSION }}-APK
+          path: ${{ env.SIGNED_APK_PATH }}
+          retention-days: 14
+
+      - name: 11. Bersihkan Keystore
         if: always()
-        run: rm -f "${{ runner.temp }}/release.keystore"
+        run: rm -f "${{ runner.temp }}/release.keystore" "${{ runner.temp }}/aligned.apk"

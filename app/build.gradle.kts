@@ -6,6 +6,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val propVersionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
+val propVersionName = (project.findProperty("versionName") as String?)?.takeIf { it.isNotBlank() } ?: "1.0.0"
+
 android {
     namespace = "com.muzrc.geotest"
     compileSdk = 35
@@ -14,8 +17,8 @@ android {
         applicationId = "com.muzrc.geotest"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = propVersionCode
+        versionName = propVersionName
 
         vectorDrawables {
             useSupportLibrary = true
