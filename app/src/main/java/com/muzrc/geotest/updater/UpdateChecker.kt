@@ -1,9 +1,11 @@
 package com.muzrc.geotest.updater
 
+import android.os.Build
 import com.muzrc.geotest.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
@@ -12,6 +14,9 @@ object UpdateChecker {
 
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/MuzRC/GeoTest/releases/latest"
+
+    // Ordered so x86_64 is checked before x86 to prevent substring collisions
+    private val KNOWN_ABI_TOKENS = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 
     sealed class Result {
         data class UpdateAvailable(val release: UpdateReleaseInfo) : Result()
@@ -67,28 +72,20 @@ object UpdateChecker {
                 }
 
                 val releaseTitle = json.optString("name", "").trim().ifBlank { tagName }
-                val releaseNotes = json.optString("body", "").trim()
+                val rawReleaseNotes = json.optString("body", "").trim()
+                val releaseNotes = cleanReleaseNotes(rawReleaseNotes)
                 val htmlUrl = json.optString("html_url", "").trim()
 
                 val assets = json.optJSONArray("assets")
-                var chosenApk: JSONObject? = null
-                if (assets != null) {
-                    for (i in 0 until assets.length()) {
-                        val asset = assets.optJSONObject(i) ?: continue
-                        val name = asset.optString("name", "")
-                        if (!name.endsWith(".apk", ignoreCase = true)) continue
-                        if (chosenApk == null) {
-                            chosenApk = asset
-                        } else if (name.contains("release", ignoreCase = true)) {
-                            chosenApk = asset
-                        }
-                    }
-                }
+                val supportedAbis = Build.SUPPORTED_ABIS?.toList().orEmpty()
+                val chosenApk = selectBestApkAsset(assets, supportedAbis)
 
                 if (chosenApk == null) {
+                    val primaryAbi = supportedAbis.firstOrNull().orEmpty()
+                    val detail = if (primaryAbi.isNotBlank()) "$tagName ($primaryAbi)" else tagName
                     return@withContext Result.Failure(
                         reason = UpdateErrorReason.NO_APK_ASSET,
-                        detail = tagName
+                        detail = detail
                     )
                 }
 
@@ -122,5 +119,73 @@ object UpdateChecker {
         } catch (e: Exception) {
             Result.Failure(UpdateErrorReason.NETWORK, e.message)
         }
+    }
+
+    private fun selectBestApkAsset(
+        assets: JSONArray?,
+        supportedAbis: List<String>
+    ): JSONObject? {
+        if (assets == null || assets.length() == 0) return null
+
+        val apkCandidates = ArrayList<Pair<JSONObject, String?>>()
+        for (i in 0 until assets.length()) {
+            val asset = assets.optJSONObject(i) ?: continue
+            val name = asset.optString("name", "")
+            if (!name.endsWith(".apk", ignoreCase = true)) continue
+            val detectedAbi = detectAbiToken(name)
+            apkCandidates.add(asset to detectedAbi)
+        }
+
+        if (apkCandidates.isEmpty()) return null
+
+        // 1. Prefer the highest-priority ABI supported by this phone
+        for (abi in supportedAbis) {
+            val matching = apkCandidates.filter { it.second.equals(abi, ignoreCase = true) }
+            if (matching.isNotEmpty()) {
+                return pickPreferredReleaseAsset(matching.map { it.first })
+            }
+        }
+
+        // 2. Fall back only to untagged/universal APKs (never pick an incompatible ABI)
+        val universal = apkCandidates.filter { it.second == null }.map { it.first }
+        if (universal.isNotEmpty()) {
+            return pickPreferredReleaseAsset(universal)
+        }
+
+        return null
+    }
+
+    private fun detectAbiToken(fileName: String): String? {
+        val lower = fileName.lowercase()
+        for (token in KNOWN_ABI_TOKENS) {
+            if (lower.contains(token)) return token
+        }
+        return null
+    }
+
+    private fun pickPreferredReleaseAsset(candidates: List<JSONObject>): JSONObject {
+        return candidates.firstOrNull {
+            val n = it.optString("name", "")
+            n.contains("signed", ignoreCase = true) || n.contains("release", ignoreCase = true)
+        } ?: candidates.first()
+    }
+
+    private fun cleanReleaseNotes(raw: String): String {
+        if (raw.isBlank()) return ""
+        val lines = raw.lines()
+        val out = ArrayList<String>(lines.size)
+        for (line in lines) {
+            val trimmed = line.trim()
+            if (trimmed == "---") break
+            val cleaned = trimmed
+                .replace(Regex("^#{1,6}\\s+"), "")
+                .replace("**", "")
+                .replace("`", "")
+                .trim()
+            if (cleaned.isNotEmpty()) {
+                out.add(cleaned)
+            }
+        }
+        return out.joinToString("\n")
     }
 }

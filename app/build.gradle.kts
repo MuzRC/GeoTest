@@ -25,6 +25,16 @@ android {
         }
     }
 
+    // Separate lightweight APKs: arm64-v8a (modern 64-bit phones) & armeabi-v7a (older 32-bit phones)
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("armeabi-v7a", "arm64-v8a")
+            isUniversalApk = false
+        }
+    }
+
     val keystorePath = System.getenv("KEYSTORE_PATH")
     val storePasswordEnv = System.getenv("STORE_PASSWORD")
     val keyAliasEnv = System.getenv("KEY_ALIAS")
@@ -90,6 +100,10 @@ android {
     }
 
     packaging {
+        jniLibs {
+            // Compress native .so libraries (e.g. MapLibre) inside the APK to shrink download size
+            useLegacyPackaging = true
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
@@ -123,6 +137,6 @@ dependencies {
     // MapLibre Native Android SDK (Open map rendering without proprietary API key)
     implementation("org.maplibre.gl:android-sdk:11.5.1")
 
-    // OkHttp (for Phase 4 manual in-app updater download)
+    // OkHttp (for manual in-app updater download)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }

@@ -228,8 +228,12 @@ class GeoTestViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun startUpdateDownload() {
+        val current = UpdateStateStore.state.value
+        if (current.phase == UpdatePhase.DOWNLOADING || current.phase == UpdatePhase.VERIFYING) {
+            return
+        }
         val app = getApplication<Application>()
-        val release = UpdateStateStore.state.value.releaseInfo ?: return
+        val release = current.releaseInfo ?: return
         UpdateInstallerHelper.startDownloadService(app, release)
     }
 

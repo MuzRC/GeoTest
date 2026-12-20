@@ -1033,7 +1033,7 @@ private fun UpdaterCard(
                                 text = info.releaseNotes,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = GeoTestColors.TextSecondary,
-                                maxLines = 4,
+                                maxLines = 10,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }

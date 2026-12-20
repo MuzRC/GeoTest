@@ -2,18 +2,18 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
-# GeoTest package models/classes
--keep class com.muzrc.geotest.** { *; }
+# GeoTest: keep ViewModel constructor (manifest components are kept automatically by AAPT2/AGP)
+-keep class com.muzrc.geotest.ui.GeoTestViewModel {
+    public <init>(android.app.Application);
+}
 
-# MapLibre Native Android SDK
+# MapLibre Native Android SDK (kept conservatively for JNI/runtime stability)
 -keep class org.maplibre.android.** { *; }
 -dontwarn org.maplibre.android.**
 -keep class org.maplibre.geojson.** { *; }
 -dontwarn org.maplibre.geojson.**
 
-# Google Play Services Location
--keep class com.google.android.gms.location.** { *; }
--keep class com.google.android.gms.common.** { *; }
+# Google Play Services Location (consumer rules inside AAR handle most shrinking safely)
 -dontwarn com.google.android.gms.**
 
 # OkHttp & Okio
