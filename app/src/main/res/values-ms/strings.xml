@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GeoTest</string>
+    <string name="app_tagline">Penguji Lokasi GPS Palsu</string>
+    <string name="phase1_ready_title">Asas GeoTest Sedia</string>
+    <string name="phase1_ready_body">Persediaan projek Fasa 1 selesai. Enjin GPS palsu dwi-sumber, antaramuka MapLibre, Lokasi Kegemaran, dan kemas kini manual skrin padam akan ditambah dalam fasa seterusnya.</string>
+    <string name="version_label">Versi %1$s</string>
+</resources>

@@ -1,86 +1,179 @@
-========================================================================
-PANDUAN_HANDOFF_AI.txt - PROJEK: MuzRC/GeoTest
-========================================================================
+================================================================================
+PANDUAN HANDOFF AI — PROJEK GeoTest (MuzRC/GeoTest)
+Kemaskini Terakhir : 2026-12-20 (Fasa 1 Dijana)
+Nama Fail Rasmi    : handoff.txt
+================================================================================
 
-[STATUS: DIKUNCI - DILARANG DIPADAM ATAU DIUBAH OLEH AI]
-------------------------------------------------------------------------
-STRUKTUR FAIL PROJEK (Berdasarkan tangkapan skrin GitHub semasa):
-GeoTest/
-└── README.md
-
-*NOTA: Struktur ini TIDAK BOLEH dipadam atau diubah oleh AI kecuali 
-jika terdapat fail sebenar yang ditambah, dipadam, atau diubah dalam 
-projek.*
-------------------------------------------------------------------------
-
-[ARAHAN TETAP - DILARANG DIPADAM]
-1. Jana kod penuh untuk fail yang perlu diperbaiki dan simpan ke dalam 
+[ARAHAN TETAP — DILARANG DIPADAM ATAU DIUBAH]
+1. Jana kod penuh untuk fail yang perlu diperbaiki/dibina dan simpan ke dalam
    folder zip sekali dengan laluan fail.
-2. Hanya bagi link download zip dalam chat dan jangan tunjuk kod. Fail 
-   panduan AI teks juga perlu dikemaskini setiap kali fail zip dijana.
-3. Jangan jana kod tanpa arahan.
-4. Bagi arahan termux git pull, rebase dan git push supaya tiada error 
-   masa push fail melalui termux.
-5. Sentiasa semak fail yang diperlukan dan minta pengguna bagi fail jika 
-   tiada dengan memberikan arahan termux salin fail ke folder download 
-   telefon.
-6. Jika kerja jana fail terlalu panjang sentiasa guna cara jana berfasa 
-   dan maklumkan kepada pengguna, semasa kerja berfasa jangan jana fail 
-   dari fasa sebelumnya kecuali jika ada fail perlu diubah.
-7. Sentiasa rekod senarai kerja yang sdh dilaksanakan, yang sedang 
-   dilaksanakan dan yang dalam perancangan untuk dilaksanakan.
-8. Semak jika app aq ada butang update manual dalam app yang download 
-   update terus menerus walau skrin off dan auto install update selepas 
-   download dan elakkan install freeze.
+2. Hanya bagi link download zip dalam chat dan jangan tunjuk kod. Fail panduan
+   AI teks (handoff.txt) juga perlu dikemaskini setiap kali fail zip dijana.
+   (Jangan ulang isi kandungan handoff.txt dalam chat.)
+3. Jangan jana kod tanpa arahan pengguna.
+4. Bagi arahan Termux git pull, rebase dan git push supaya tiada error masa
+   push fail melalui Termux.
+5. Sentiasa semak fail yang diperlukan dan minta pengguna bagi fail jika tiada
+   dengan memberikan arahan Termux salin fail ke folder Download telefon.
+6. Jika kerja jana fail terlalu panjang, sentiasa guna cara jana berfasa dan
+   maklumkan kepada pengguna. Semasa kerja berfasa, jangan jana fail dari fasa
+   sebelumnya kecuali jika ada fail perlu diubah.
+7. Sentiasa rekod senarai kerja yang sudah dilaksanakan, yang sedang
+   dilaksanakan, dan yang dalam perancangan untuk dilaksanakan.
+8. Semak jika app ada butang update manual dalam app yang download update terus
+   menerus walau skrin off dan auto install update selepas download serta
+   elakkan install freeze.
 
-------------------------------------------------------------------------
-REKOD STATUS KERJA (ARAHAN #7)
-------------------------------------------------------------------------
-1. SUDAH DILAKSANAKAN:
-   - Repositori GitHub `MuzRC/GeoTest` telah dicipta (README.md sahaja).
-   - GitHub Repository Secrets telah ditetapkan:
-     * GEMINI_API_KEY
-     * KEY_ALIAS
-     * KEY_PASSWORD
-     * KEYSTORE_BASE64
-     * STORE_PASSWORD
-   - Pengguna telah memasang `tree` di Termux.
-   - Fail `PANDUAN_HANDOFF_AI.txt` telah dicipta dengan arahan tetap.
+Arahan ini dilarang dipadam.
 
-2. SEDANG DILAKSANAKAN:
-   - Menunggu pengguna menyalin output `tree` penuh dari projek lokal 
-     di Termux untuk dimasukkan ke bahagian STRUKTUR FAIL PROJEK.
-   - Menunggu semakan fail sedia ada bagi mengesahkan keperluan Arahan #8 
-     (butang update manual, muat turun latar belakang walau skrin padam, 
-     auto-install tanpa freeze).
+================================================================================
+PROFIL & KONFIGURASI PROJEK
+================================================================================
+- Nama Aplikasi       : GeoTest
+- Repositori GitHub   : https://github.com/MuzRC/GeoTest (Branch: main)
+- Package Name        : com.muzrc.geotest
+- Versi Semasa        : 1.0.0 (versionCode = 1)
+- Teknologi           : Kotlin 2.0.21, Jetpack Compose (BOM 2024.10.01),
+                        AGP 8.7.2, Gradle 8.9, R8 full mode, JDK 17
+- SDK                 : minSdk = 26, compileSdk = 35, targetSdk = 35
+- Peranti Ujian       : realme RMX3491 (Android 13 / API 33)
+- Bahasa Antaramuka   : Dwi-bahasa (Default English + toggle Bahasa Melayu)
+- Ciri Ditetapkan     :
+  * Mock GPS tanpa root dwi-sumber (LocationManager + FusedLocationProviderClient)
+  * Peta interaktif MapLibre (org.maplibre.gl:android-sdk:11.5.1) + butang Start/Stop
+  * Simpan Lokasi Kegemaran (Favorites) — simpanan tempatan peranti
+  * Kemas kini manual dalam aplikasi (OkHttp + ForegroundService dataSync +
+    WakeLock + FileProvider auto-install tanpa freeze)
+- Ciri DIBATALKAN     : Joystick terapung (dikeluarkan atas permintaan pengguna;
+                        tiada kebenaran SYSTEM_ALERT_WINDOW diperlukan)
+- GitHub Repository Secrets (NAMA SAHAJA — tiada nilai direkod):
+  * GEMINI_API_KEY
+  * KEY_ALIAS
+  * KEY_PASSWORD
+  * KEYSTORE_BASE64
+  * STORE_PASSWORD
 
-3. DALAM PERANCANGAN:
-   - Mengemas kini struktur fail di dalam dokumen ini selepas pengguna 
-     menghantar output `tree`.
-   - Menyemak kod aplikasi sedia ada untuk fungsi auto-update (Arahan #8).
-   - Menyediakan kod penuh secara berfasa (jika perlu) selepas menerima 
-     arahan seterusnya daripada pengguna.
+================================================================================
+STRUKTUR FAIL [DIKUNCI]
+NOTA: Struktur ini TIDAK BOLEH dipadam / diubah oleh AI kecuali jika ada fail
+yang ditambah, dipadam, atau diubah dalam projek.
+================================================================================
+GeoTest/
+├── .github/
+│   └── workflows/
+│       └── build.yml
+├── .gitignore
+├── README.md                                  (sedia ada di GitHub, tidak diubah)
+├── app/
+│   ├── build.gradle.kts
+│   ├── proguard-rules.pro
+│   └── src/
+│       └── main/
+│           ├── AndroidManifest.xml
+│           ├── java/
+│           │   └── com/
+│           │       └── muzrc/
+│           │           └── geotest/
+│           │               ├── GeoTestApp.kt
+│           │               └── MainActivity.kt
+│           └── res/
+│               ├── drawable/
+│               │   ├── ic_launcher_background.xml
+│               │   └── ic_launcher_foreground.xml
+│               ├── mipmap-anydpi-v26/
+│               │   ├── ic_launcher.xml
+│               │   └── ic_launcher_round.xml
+│               ├── mipmap-hdpi/
+│               │   ├── ic_launcher.png
+│               │   └── ic_launcher_round.png
+│               ├── mipmap-mdpi/
+│               │   ├── ic_launcher.png
+│               │   └── ic_launcher_round.png
+│               ├── mipmap-xhdpi/
+│               │   ├── ic_launcher.png
+│               │   └── ic_launcher_round.png
+│               ├── mipmap-xxhdpi/
+│               │   ├── ic_launcher.png
+│               │   └── ic_launcher_round.png
+│               ├── mipmap-xxxhdpi/
+│               │   ├── ic_launcher.png
+│               │   └── ic_launcher_round.png
+│               ├── values/
+│               │   ├── strings.xml
+│               │   └── themes.xml
+│               ├── values-ms/
+│               │   └── strings.xml
+│               ├── values-night/
+│               │   └── themes.xml
+│               └── xml/
+│                   ├── file_paths.xml
+│                   └── network_security_config.xml
+├── build.gradle.kts
+├── gradle/
+│   └── wrapper/
+│       └── gradle-wrapper.properties
+├── gradle.properties
+├── handoff.txt
+└── settings.gradle.kts
 
-------------------------------------------------------------------------
-ARAHAN TERMUX: SALIN STRUKTUR FAIL & FAIL PROJEK (ARAHAN #5)
-------------------------------------------------------------------------
-Sila jalankan arahan ini di Termux dalam folder projek anda untuk 
-menyalin struktur `tree` ke folder Download telefon:
+================================================================================
+REKOD STATUS KERJA
+================================================================================
 
-  tree -I '.git|.gradle|build' > /storage/emulated/0/Download/struktur_tree.txt
+[A] SUDAH DILAKSANAKAN (COMPLETED)
+- Menyediakan repositori GitHub MuzRC/GeoTest dan 5 Repository Secrets.
+- Memuktamadkan nama fail panduan rasmi: handoff.txt.
+- Memuktamadkan skop aplikasi: Dwi-bahasa EN/BM, Simpan Lokasi Kegemaran,
+  tanpa Joystick, dan modul updater manual skrin padam.
+- [Fasa 1 — Dijana dalam GeoTest_Fase1.zip]:
+  * Konfigurasi root Gradle (settings.gradle.kts, build.gradle.kts,
+    gradle.properties, gradle/wrapper/gradle-wrapper.properties, .gitignore).
+  * Konfigurasi modul app (app/build.gradle.kts dengan R8 & release signing
+    GitHub Actions, app/proguard-rules.pro).
+  * Workflow GitHub Actions (.github/workflows/build.yml) untuk auto-build APK
+    bertandatangan & terbit GitHub Release pada tag v* / manual dispatch.
+  * AndroidManifest.xml lengkap kebenaran Mock GPS, ForegroundService
+    (location & dataSync), WAKE_LOCK, POST_NOTIFICATIONS,
+    REQUEST_INSTALL_PACKAGES, dan FileProvider (res/xml/file_paths.xml).
+  * Sumber tema, string dwi-bahasa (EN default / BM values-ms), network security
+    config, dan ikon adaptive + mipmap PNG (mdpi hingga xxxhdpi).
+  * Scaffold asas Kotlin (GeoTestApp.kt & MainActivity.kt) supaya Fasa 1 boleh
+    dikompilasi terus di GitHub Actions.
 
-Atau untuk salin terus ke papan klip (clipboard) dan tampal di sini:
+[B] SEDANG DILAKSANAKAN (IN PROGRESS)
+- Menunggu pengguna ekstrak GeoTest_Fase1.zip, push ke GitHub melalui Termux,
+  dan sahkan binaan Fasa 1 berjaya (hijau) di GitHub Actions sebelum masuk Fasa 2.
 
-  tree -I '.git|.gradle|build'
+[C] DALAM PERANCANGAN (PLANNED)
+- Fasa 2 — Enjin Mock GPS & Servis Latar Belakang:
+  * ForegroundService (MockLocationService, foregroundServiceType="location")
+    menyuntik koordinat dwi-sumber: LocationManager + FusedLocationProviderClient.
+  * Pengesahan status Mock Location App & pintasan terus ke Developer Options.
+  * Notifikasi kekal dengan tindakan Stop pantas.
+  * Kemaskini AndroidManifest.xml untuk daftarkan MockLocationService &
+    GeoTestApp.kt untuk cipta notification channel.
+- Fasa 3 — Antaramuka (Jetpack Compose + MapLibre) & Dwi-Bahasa:
+  * Peta interaktif MapLibre dengan pin/bendera lokasi, input lat/lng manual,
+    dan butang Start / Stop.
+  * Suis bahasa English / Bahasa Melayu dalam aplikasi (simpan pilihan tempatan).
+  * Simpan Lokasi Kegemaran (Favorites): tambah label tersuai, pilih satu ketik,
+    padam, dan simpanan tempatan JSON/SharedPreferences.
+  * Kemaskini MainActivity.kt (dan strings.xml EN/BM).
+- Fasa 4 — Modul Kemas Kini Manual Dalam Aplikasi (Semakan Arahan #8):
+  * Status semasa: BELUM ADA butang/enjin updater (baharu sedia kebenaran &
+    FileProvider dalam Fasa 1).
+  * Akan dibina: Butang semak kemas kini manual (GitHub Releases API
+    MuzRC/GeoTest), muat turun APK melalui ForegroundService (dataSync) +
+    WakeLock supaya kekal berjalan walau skrin off, serta auto-install guna
+    FileProvider content:// URI (elak UI freeze / jalankan di background thread
+    dan semak kebenaran unknown sources sebelum pasang).
+  * Kemaskini AndroidManifest.xml untuk daftarkan UpdateDownloadService.
 
-------------------------------------------------------------------------
-ARAHAN TERMUX: GIT PULL, REBASE & PUSH (ARAHAN #4)
-------------------------------------------------------------------------
-Gunakan arahan ini setiap kali hendak memuat naik perubahan ke GitHub 
-bagi mengelakkan ralat/konflik:
-
-  git status
-  git add .
-  git commit -m "Kemaskini fail projek"
-  git pull --rebase origin main
-  git push origin main
+================================================================================
+NOTA FAIL UNTUK SEMAKAN SETERUSNYA (ARAHAN #5)
+================================================================================
+- Sebelum mula Fasa 2, sahkan tiada error pada workflow GitHub Actions Fasa 1.
+- Fail yang sudah dijangka diubah dalam Fasa 2:
+  app/src/main/AndroidManifest.xml, app/src/main/java/com/muzrc/geotest/GeoTestApp.kt
+  (fail baharu Fasa 2 tidak perlu dihantar semula oleh pengguna).
+================================================================================

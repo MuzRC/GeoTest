@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GeoTest</string>
+    <string name="app_tagline">GPS Mock Location Tester</string>
+    <string name="phase1_ready_title">GeoTest Base Ready</string>
+    <string name="phase1_ready_body">Phase 1 project setup complete. Dual-provider mock GPS engine, MapLibre UI, Favorites, and screen-off manual updater will be added in upcoming phases.</string>
+    <string name="version_label">Version %1$s</string>
+</resources>
