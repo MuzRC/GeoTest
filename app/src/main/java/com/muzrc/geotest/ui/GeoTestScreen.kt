@@ -1,0 +1,669 @@
+package com.muzrc.geotest.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.Bookmarks
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.GpsFixed
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.muzrc.geotest.R
+import com.muzrc.geotest.data.model.AppLanguage
+import com.muzrc.geotest.data.model.FavoriteLocation
+import com.muzrc.geotest.data.model.MockError
+import com.muzrc.geotest.ui.components.FavoriteNameDialog
+import com.muzrc.geotest.ui.components.FavoritesSheet
+import com.muzrc.geotest.ui.components.GeoMapView
+import com.muzrc.geotest.ui.components.ManualCoordinateDialog
+import com.muzrc.geotest.ui.components.MapControlHandle
+import com.muzrc.geotest.ui.components.SettingsSheet
+import com.muzrc.geotest.ui.theme.GeoTestColors
+import com.muzrc.geotest.util.MockLocationHelper
+
+@Composable
+fun GeoTestScreen(
+    state: GeoTestUiState,
+    onMapTap: (Double, Double) -> Unit,
+    onApplyManualPoint: (Double, Double, String) -> Unit,
+    onSelectFavorite: (FavoriteLocation) -> Unit,
+    onAddFavorite: (String) -> Unit,
+    onRenameFavorite: (FavoriteLocation, String) -> Unit,
+    onDeleteFavorite: (FavoriteLocation) -> Unit,
+    onLanguageChange: (AppLanguage) -> Unit,
+    onToggleLanguage: () -> Unit,
+    onIntervalChange: (Long) -> Unit,
+    onMapStyleChange: (GeoMapStyle) -> Unit,
+    onCycleMapStyle: () -> Unit,
+    onMapStyleLoaded: () -> Unit,
+    onMapLoadFailed: () -> Unit,
+    onCenterOnPin: () -> Unit,
+    onCameraMoveConsumed: () -> Unit,
+    onStartMocking: () -> Unit,
+    onMoveLiveMock: () -> Unit,
+    onStopMocking: () -> Unit,
+    onClearError: () -> Unit,
+    onRequestLocationPermission: () -> Unit,
+    onRequestNotificationPermission: () -> Unit,
+    onOpenDeveloperOptions: () -> Unit
+) {
+    val context = LocalContext.current
+    val localizedContext = LocalLocalizedContext.current
+    val mapHandle = remember { MapControlHandle() }
+
+    var showManualDialog by remember { mutableStateOf(false) }
+    var showSaveFavoriteDialog by remember { mutableStateOf(false) }
+    var showFavoritesSheet by remember { mutableStateOf(false) }
+    var showSettingsSheet by remember { mutableStateOf(false) }
+
+    val coordsText = remember(state.selectedPoint.latitude, state.selectedPoint.longitude) {
+        MockLocationHelper.formatCoordinates(
+            state.selectedPoint.latitude,
+            state.selectedPoint.longitude,
+            decimals = 5
+        )
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // 1. Full-screen interactive MapLibre map
+        GeoMapView(
+            selectedPoint = state.selectedPoint,
+            isMocking = state.mockState.isRunning,
+            mapStyle = state.mapStyle,
+            cameraMoveRequest = state.cameraMoveRequest,
+            mapControlHandle = mapHandle,
+            onMapTap = onMapTap,
+            onStyleLoaded = onMapStyleLoaded,
+            onStyleLoadFailed = onMapLoadFailed,
+            onCameraMoveConsumed = onCameraMoveConsumed,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // 2. Top floating status bar + contextual warning banners
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Surface(
+                color = GeoTestColors.Background.copy(alpha = 0.92f),
+                shape = RoundedCornerShape(18.dp),
+                shadowElevation = 6.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val statusColor = when {
+                        state.mockState.isRunning -> GeoTestColors.Emerald
+                        state.mockState.lastError != MockError.NONE -> GeoTestColors.Danger
+                        else -> GeoTestColors.Primary
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(statusColor)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = tr(R.string.app_name),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = GeoTestColors.TextPrimary
+                        )
+                        val statusLabel = if (state.mockState.isRunning) {
+                            val providers = state.mockState.activeProviders.joinToString("+") {
+                                it.uppercase()
+                            }
+                            if (providers.isNotEmpty()) {
+                                "${tr(R.string.status_mocking)} · $providers"
+                            } else {
+                                tr(R.string.status_starting)
+                            }
+                        } else {
+                            tr(R.string.status_idle)
+                        }
+                        Text(
+                            text = statusLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = statusColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    // Instant bilingual toggle pill
+                    Surface(
+                        color = GeoTestColors.SurfaceElevated,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onToggleLanguage)
+                    ) {
+                        Text(
+                            text = if (state.language == AppLanguage.ENGLISH) {
+                                tr(R.string.lang_short_en)
+                            } else {
+                                tr(R.string.lang_short_ms)
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = GeoTestColors.Primary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+
+                    IconButton(onClick = { showSettingsSheet = true }) {
+                        Icon(
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = tr(R.string.cd_settings),
+                            tint = GeoTestColors.TextPrimary
+                        )
+                    }
+                }
+            }
+
+            // Missing permission / Developer options banner
+            AnimatedVisibility(visible = !state.hasLocationPermission) {
+                WarningBanner(
+                    text = tr(R.string.warn_location_perm),
+                    actionLabel = tr(R.string.action_grant),
+                    containerColor = GeoTestColors.Amber.copy(alpha = 0.95f),
+                    onAction = onRequestLocationPermission
+                )
+            }
+            AnimatedVisibility(visible = state.hasLocationPermission && !state.isMockAppSelected) {
+                WarningBanner(
+                    text = tr(R.string.warn_mock_app),
+                    actionLabel = tr(R.string.action_open_dev),
+                    containerColor = GeoTestColors.Amber.copy(alpha = 0.95f),
+                    onAction = onOpenDeveloperOptions
+                )
+            }
+            AnimatedVisibility(visible = state.mapLoadError) {
+                WarningBanner(
+                    text = tr(R.string.warn_map_load_failed),
+                    actionLabel = tr(R.string.action_retry),
+                    containerColor = GeoTestColors.Surface.copy(alpha = 0.95f),
+                    textColor = GeoTestColors.TextPrimary,
+                    onAction = onCycleMapStyle
+                )
+            }
+            AnimatedVisibility(visible = state.mockState.lastError != MockError.NONE) {
+                val errorText = when (state.mockState.lastError) {
+                    MockError.INVALID_COORDINATES -> tr(R.string.err_invalid_coords)
+                    MockError.LOCATION_PERMISSION_MISSING -> tr(R.string.err_location_perm)
+                    MockError.MOCK_APP_NOT_SELECTED -> tr(R.string.err_mock_not_selected)
+                    MockError.PROVIDER_ERROR -> tr(R.string.err_provider)
+                    MockError.SERVICE_START_FAILED -> tr(R.string.err_service_start)
+                    MockError.NONE -> ""
+                }
+                WarningBanner(
+                    text = errorText,
+                    actionLabel = tr(R.string.action_dismiss),
+                    containerColor = GeoTestColors.Danger.copy(alpha = 0.95f),
+                    textColor = GeoTestColors.TextPrimary,
+                    onAction = onClearError
+                )
+            }
+        }
+
+        // 3. Floating map controls on right edge
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(end = 14.dp, bottom = 216.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SmallFloatingActionButton(
+                onClick = onCycleMapStyle,
+                containerColor = GeoTestColors.Background.copy(alpha = 0.92f),
+                contentColor = GeoTestColors.TextPrimary
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Layers,
+                    contentDescription = tr(R.string.cd_map_style),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            SmallFloatingActionButton(
+                onClick = onCenterOnPin,
+                containerColor = GeoTestColors.Background.copy(alpha = 0.92f),
+                contentColor = GeoTestColors.Primary
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.MyLocation,
+                    contentDescription = tr(R.string.cd_center_pin),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            SmallFloatingActionButton(
+                onClick = { mapHandle.zoomIn() },
+                containerColor = GeoTestColors.Background.copy(alpha = 0.92f),
+                contentColor = GeoTestColors.TextPrimary
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = tr(R.string.cd_zoom_in),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            SmallFloatingActionButton(
+                onClick = { mapHandle.zoomOut() },
+                containerColor = GeoTestColors.Background.copy(alpha = 0.92f),
+                contentColor = GeoTestColors.TextPrimary
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Remove,
+                    contentDescription = tr(R.string.cd_zoom_out),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        // 4. Bottom control panel (coords + actions + Start/Stop)
+        Surface(
+            color = GeoTestColors.Background.copy(alpha = 0.96f),
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            shadowElevation = 14.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Coordinates readout row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(GeoTestColors.Surface)
+                        .clickable {
+                            copyCoordinatesToClipboard(context, coordsText)
+                            Toast.makeText(
+                                context,
+                                localizedContext.getString(R.string.coords_copied),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (state.matchedFavorite != null) {
+                            Icons.Filled.Bookmark
+                        } else {
+                            Icons.Filled.GpsFixed
+                        },
+                        contentDescription = null,
+                        tint = if (state.mockState.isRunning) {
+                            GeoTestColors.Emerald
+                        } else {
+                            GeoTestColors.Primary
+                        },
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        val titleText = state.matchedFavorite?.name
+                            ?: state.selectedPoint.label.takeIf { it.isNotBlank() }
+                            ?: tr(R.string.map_tap_hint)
+                        Text(
+                            text = titleText,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (state.matchedFavorite != null) {
+                                GeoTestColors.Primary
+                            } else {
+                                GeoTestColors.TextSecondary
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = coordsText,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            color = GeoTestColors.TextPrimary
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Filled.ContentCopy,
+                        contentDescription = tr(R.string.cd_copy_coords),
+                        tint = GeoTestColors.TextMuted,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                // Quick action row (Manual Coords / Save Favorite / Favorites List)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = { showManualDialog = true },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.GpsFixed,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(tr(R.string.action_manual), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+
+                    FilledTonalButton(
+                        onClick = { showSaveFavoriteDialog = true },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.BookmarkAdd,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(tr(R.string.action_save), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+
+                    FilledTonalButton(
+                        onClick = { showFavoritesSheet = true },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Bookmarks,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        val favText = if (state.favorites.isNotEmpty()) {
+                            "${tr(R.string.action_favorites)} (${state.favorites.size})"
+                        } else {
+                            tr(R.string.action_favorites)
+                        }
+                        Text(favText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+
+                // Primary CTA row (Start / Move Live / Stop)
+                if (!state.mockState.isRunning) {
+                    Button(
+                        onClick = onStartMocking,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = GeoTestColors.Primary,
+                            contentColor = GeoTestColors.TextPrimary
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                    ) {
+                        Icon(imageVector = Icons.Filled.PlayArrow, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = tr(R.string.action_start_mock),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (state.isPinDifferentFromActive) {
+                            Button(
+                                onClick = onMoveLiveMock,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = GeoTestColors.Primary,
+                                    contentColor = GeoTestColors.TextPrimary
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1.2f)
+                                    .height(50.dp)
+                            ) {
+                                Icon(imageVector = Icons.Filled.MyLocation, contentDescription = null)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = tr(R.string.action_move_mock),
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                            Button(
+                                onClick = onStopMocking,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = GeoTestColors.Danger,
+                                    contentColor = GeoTestColors.TextPrimary
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(50.dp)
+                            ) {
+                                Icon(imageVector = Icons.Filled.Stop, contentDescription = null)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = tr(R.string.action_stop_short),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        } else {
+                            Button(
+                                onClick = onStopMocking,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = GeoTestColors.Danger,
+                                    contentColor = GeoTestColors.TextPrimary
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                            ) {
+                                Icon(imageVector = Icons.Filled.Stop, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "${tr(R.string.action_stop_mock)}  ·  #${state.mockState.injectionCount}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Dialogs & Sheets
+    if (showManualDialog) {
+        ManualCoordinateDialog(
+            initialPoint = state.selectedPoint,
+            onDismiss = { showManualDialog = false },
+            onApply = { lat, lng, label ->
+                onApplyManualPoint(lat, lng, label)
+                showManualDialog = false
+            }
+        )
+    }
+
+    if (showSaveFavoriteDialog) {
+        FavoriteNameDialog(
+            title = tr(R.string.dialog_save_fav_title),
+            initialName = state.selectedPoint.label,
+            subtitleCoords = coordsText,
+            onDismiss = { showSaveFavoriteDialog = false },
+            onConfirm = { name ->
+                onAddFavorite(name)
+                showSaveFavoriteDialog = false
+                Toast.makeText(
+                    context,
+                    localizedContext.getString(R.string.toast_fav_saved, name),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        )
+    }
+
+    if (showFavoritesSheet) {
+        FavoritesSheet(
+            favorites = state.favorites,
+            onDismiss = { showFavoritesSheet = false },
+            onSelect = { fav ->
+                onSelectFavorite(fav)
+                showFavoritesSheet = false
+            },
+            onRename = onRenameFavorite,
+            onDelete = { fav ->
+                onDeleteFavorite(fav)
+                Toast.makeText(
+                    context,
+                    localizedContext.getString(R.string.toast_fav_deleted, fav.name),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        )
+    }
+
+    if (showSettingsSheet) {
+        SettingsSheet(
+            language = state.language,
+            intervalMs = state.intervalMs,
+            mapStyle = state.mapStyle,
+            hasLocationPermission = state.hasLocationPermission,
+            hasNotificationPermission = state.hasNotificationPermission,
+            isMockAppSelected = state.isMockAppSelected,
+            onDismiss = { showSettingsSheet = false },
+            onLanguageChange = onLanguageChange,
+            onIntervalChange = onIntervalChange,
+            onMapStyleChange = onMapStyleChange,
+            onRequestLocationPermission = onRequestLocationPermission,
+            onRequestNotificationPermission = onRequestNotificationPermission,
+            onOpenDeveloperOptions = onOpenDeveloperOptions
+        )
+    }
+}
+
+@Composable
+private fun WarningBanner(
+    text: String,
+    actionLabel: String,
+    containerColor: Color,
+    textColor: Color = GeoTestColors.Background,
+    onAction: () -> Unit
+) {
+    Surface(
+        color = containerColor,
+        shape = RoundedCornerShape(14.dp),
+        shadowElevation = 4.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Warning,
+                contentDescription = null,
+                tint = textColor,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodySmall,
+                color = textColor,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = onAction) {
+                Text(
+                    text = actionLabel,
+                    color = textColor,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+private fun copyCoordinatesToClipboard(context: Context, coordsText: String) {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    cm.setPrimaryClip(ClipData.newPlainText("GeoTest Coordinates", coordsText))
+}

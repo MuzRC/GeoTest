@@ -1,92 +1,150 @@
 package com.muzrc.geotest
 
+import android.Manifest
+import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.muzrc.geotest.ui.GeoTestScreen
+import com.muzrc.geotest.ui.GeoTestViewModel
+import com.muzrc.geotest.ui.ProvideLocalizedLanguage
+import com.muzrc.geotest.ui.theme.GeoTestTheme
+import com.muzrc.geotest.util.LocaleHelper
+import com.muzrc.geotest.util.MockLocationHelper
 
 class MainActivity : ComponentActivity() {
+
+    private val viewModel: GeoTestViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
+
         setContent {
-            val colors = darkColorScheme(
-                primary = Color(0xFF0EA5E9),
-                background = Color(0xFF0F172A),
-                surface = Color(0xFF1E293B),
-                onPrimary = Color(0xFFF8FAFC),
-                onBackground = Color(0xFFF8FAFC),
-                onSurface = Color(0xFFE2E8F0)
-            )
-            MaterialTheme(colorScheme = colors) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
+            val state by viewModel.uiState.collectAsStateWithLifecycle()
+            val context = LocalContext.current
+            val lifecycleOwner = LocalLifecycleOwner.current
+
+            val locationPermissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestMultiplePermissions()
+            ) {
+                viewModel.refreshPermissions()
+            }
+
+            val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission()
+            ) {
+                viewModel.refreshPermissions()
+            }
+
+            // Re-check Developer Options mock selection whenever user returns to app
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        viewModel.refreshPermissions()
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose {
+                    lifecycleOwner.lifecycle.removeObserver(observer)
+                }
+            }
+
+            // Request notification permission on Android 13+ once location is granted
+            LaunchedEffect(state.hasLocationPermission) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    state.hasLocationPermission &&
+                    !state.hasNotificationPermission
                 ) {
-                    PhaseOneReadyScreen()
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+
+            GeoTestTheme {
+                ProvideLocalizedLanguage(language = state.language) {
+                    GeoTestScreen(
+                        state = state,
+                        onMapTap = viewModel::selectMapPoint,
+                        onApplyManualPoint = viewModel::applyManualPoint,
+                        onSelectFavorite = viewModel::selectFavorite,
+                        onAddFavorite = viewModel::addFavorite,
+                        onRenameFavorite = { fav, newName ->
+                            viewModel.renameFavorite(fav.id, newName)
+                        },
+                        onDeleteFavorite = { fav ->
+                            viewModel.deleteFavorite(fav.id)
+                        },
+                        onLanguageChange = viewModel::setLanguage,
+                        onToggleLanguage = viewModel::toggleLanguage,
+                        onIntervalChange = viewModel::setIntervalMs,
+                        onMapStyleChange = viewModel::setMapStyle,
+                        onCycleMapStyle = viewModel::cycleMapStyle,
+                        onMapStyleLoaded = viewModel::onMapStyleLoaded,
+                        onMapLoadFailed = viewModel::onMapLoadFailed,
+                        onCenterOnPin = viewModel::centerOnSelectedPin,
+                        onCameraMoveConsumed = viewModel::consumeCameraMove,
+                        onStartMocking = {
+                            if (!MockLocationHelper.hasLocationPermission(context)) {
+                                locationPermissionLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                        Manifest.permission.ACCESS_COARSE_LOCATION
+                                    )
+                                )
+                            } else {
+                                viewModel.startMocking()
+                            }
+                        },
+                        onMoveLiveMock = viewModel::moveLiveMockToSelectedPin,
+                        onStopMocking = viewModel::stopMocking,
+                        onClearError = viewModel::clearMockError,
+                        onRequestLocationPermission = {
+                            locationPermissionLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                                )
+                            )
+                        },
+                        onRequestNotificationPermission = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                notificationPermissionLauncher.launch(
+                                    Manifest.permission.POST_NOTIFICATIONS
+                                )
+                            }
+                        },
+                        onOpenDeveloperOptions = {
+                            val opened = MockLocationHelper.openDeveloperOptions(context)
+                            if (!opened) {
+                                val localized = LocaleHelper.wrapContext(context, state.language)
+                                Toast.makeText(
+                                    context,
+                                    localized.getString(R.string.err_dev_options_open),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    )
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun PhaseOneReadyScreen() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 28.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(
-            imageVector = Icons.Filled.LocationOn,
-            contentDescription = stringResource(R.string.app_name),
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(64.dp)
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = stringResource(R.string.phase1_ready_title),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = stringResource(R.string.version_label, BuildConfig.VERSION_NAME),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = stringResource(R.string.phase1_ready_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-            textAlign = TextAlign.Center
-        )
     }
 }

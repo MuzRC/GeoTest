@@ -15,4 +15,99 @@
     <string name="mock_notif_text_coords_providers">Coordinates: %1$s (%2$s)</string>
     <string name="mock_notif_starting">Preparing mock GPS providers…</string>
     <string name="mock_notif_action_stop">Stop</string>
+
+    <!-- Phase 3: Main UI & Status -->
+    <string name="status_idle">Idle</string>
+    <string name="status_mocking">Mocking</string>
+    <string name="status_starting">Starting…</string>
+    <string name="status_providers_active">Active: %1$s</string>
+    <string name="status_injections">Updates sent: %1$d</string>
+    <string name="lang_short_en">EN</string>
+    <string name="lang_short_ms">BM</string>
+    <string name="lang_english">English</string>
+    <string name="lang_malay">Bahasa Melayu</string>
+    <string name="map_tap_hint">Tap anywhere on the map to move the pin</string>
+    <string name="coords_copied">Coordinates copied</string>
+    <string name="cd_settings">Settings</string>
+    <string name="cd_copy_coords">Copy coordinates</string>
+    <string name="cd_center_pin">Center on pin</string>
+    <string name="cd_map_style">Switch map style</string>
+    <string name="cd_zoom_in">Zoom in</string>
+    <string name="cd_zoom_out">Zoom out</string>
+    <string name="cd_close">Close</string>
+
+    <!-- Actions -->
+    <string name="action_start_mock">Start Mock</string>
+    <string name="action_stop_mock">Stop Mock</string>
+    <string name="action_move_mock">Move Here</string>
+    <string name="action_stop_short">Stop</string>
+    <string name="action_manual">Coords</string>
+    <string name="action_save">Save</string>
+    <string name="action_favorites">Saved</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_apply">Apply</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_grant">Grant</string>
+    <string name="action_open_dev">Open Settings</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_dismiss">Dismiss</string>
+    <string name="action_rename">Rename</string>
+
+    <!-- Warnings & Errors -->
+    <string name="warn_location_perm">Location permission is required to start mock GPS.</string>
+    <string name="warn_mock_app">Select GeoTest as the mock location app in Developer Options.</string>
+    <string name="warn_map_load_failed">Map style failed to load. Tap to switch style or retry.</string>
+    <string name="err_invalid_coords">Invalid coordinates. Use format like 3.1390, 101.6869.</string>
+    <string name="err_location_perm">Location permission is missing.</string>
+    <string name="err_mock_not_selected">GeoTest is not selected in Developer Options.</string>
+    <string name="err_provider">Unable to register mock GPS provider.</string>
+    <string name="err_service_start">Could not start foreground location service.</string>
+    <string name="err_dev_options_open">Could not open Developer Options automatically.</string>
+
+    <!-- Manual Coordinate Dialog -->
+    <string name="dialog_manual_title">Enter Coordinates</string>
+    <string name="dialog_manual_hint">Paste \"lat, lng\" (e.g. from Google Maps) or enter latitude &amp; longitude.</string>
+    <string name="field_paste_coords">Quick paste (lat, lng)</string>
+    <string name="field_latitude">Latitude (-90 to 90)</string>
+    <string name="field_longitude">Longitude (-180 to 180)</string>
+    <string name="field_label_optional">Label (optional)</string>
+
+    <!-- Favorites -->
+    <string name="fav_sheet_title">Favorite Locations</string>
+    <string name="fav_search_hint">Search saved locations…</string>
+    <string name="fav_empty_title">No saved locations yet</string>
+    <string name="fav_empty_body">Drop a pin on the map and tap Save to keep quick jump spots here.</string>
+    <string name="fav_no_matches">No matching locations found.</string>
+    <string name="dialog_save_fav_title">Save Favorite</string>
+    <string name="dialog_rename_fav_title">Rename Favorite</string>
+    <string name="field_fav_name">Location name</string>
+    <string name="err_fav_name_empty">Please enter a name for this location.</string>
+    <string name="dialog_delete_fav_title">Delete Favorite?</string>
+    <string name="dialog_delete_fav_body">Remove \"%1$s\" from your saved locations?</string>
+    <string name="toast_fav_saved">Saved \"%1$s\"</string>
+    <string name="toast_fav_deleted">Deleted \"%1$s\"</string>
+
+    <!-- Settings Sheet -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_language">Language</string>
+    <string name="settings_section_interval">GPS Refresh Interval</string>
+    <string name="settings_interval_desc">How often mock coordinates are pushed while running.</string>
+    <string name="interval_500ms">0.5s</string>
+    <string name="interval_1s">1s</string>
+    <string name="interval_2s">2s</string>
+    <string name="interval_5s">5s</string>
+    <string name="settings_section_map">Map Style</string>
+    <string name="map_style_liberty">Liberty</string>
+    <string name="map_style_voyager">Voyager</string>
+    <string name="map_style_basic">Basic</string>
+    <string name="settings_section_system">Permissions &amp; Setup</string>
+    <string name="perm_location">Location permission</string>
+    <string name="perm_notifications">Notifications</string>
+    <string name="perm_mock_app">Mock location app</string>
+    <string name="status_ready">Ready</string>
+    <string name="status_missing">Missing</string>
+    <string name="settings_section_updates">App Updates</string>
+    <string name="updater_phase4_note">Manual in-app update button (screen-off download &amp; auto-install) will be activated in Phase 4.</string>
+    <string name="btn_check_updates">Check for Updates</string>
+    <string name="badge_phase4">Phase 4</string>
 </resources>

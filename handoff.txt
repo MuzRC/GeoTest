@@ -1,6 +1,6 @@
 ================================================================================
 PANDUAN HANDOFF AI — PROJEK GeoTest (MuzRC/GeoTest)
-Kemaskini Terakhir : 2026-12-20 (Fasa 2 Dijana)
+Kemaskini Terakhir : 2026-12-20 (Fasa 3 Dijana)
 Nama Fail Rasmi    : handoff.txt
 ================================================================================
 
@@ -41,10 +41,13 @@ PROFIL & KONFIGURASI PROJEK
 - Ciri Ditetapkan     :
   * Mock GPS tanpa root dwi-sumber (LocationManager GPS+NETWORK +
     FusedLocationProviderClient) dengan ForegroundService & WakeLock
-  * Peta interaktif MapLibre (org.maplibre.gl:android-sdk:11.5.1) + butang Start/Stop
-  * Simpan Lokasi Kegemaran (Favorites) — simpanan tempatan peranti
+  * Peta interaktif MapLibre (org.maplibre.gl:android-sdk:11.5.1) + pin
+    GeoJsonSource/CircleLayer + 3 gaya peta tanpa kunci API (OpenFreeMap Liberty,
+    CARTO Voyager, MapLibre Basic) + butang Start / Move Here / Stop
+  * Input koordinat manual / tampal format "lat, lng" atau pautan geo:
+  * Simpan Lokasi Kegemaran (Favorites) — simpanan tempatan JSON/SharedPreferences
   * Kemas kini manual dalam aplikasi (OkHttp + ForegroundService dataSync +
-    WakeLock + FileProvider auto-install tanpa freeze)
+    WakeLock + FileProvider auto-install tanpa freeze) [Dijadualkan Fasa 4]
 - Ciri DIBATALKAN     : Joystick terapung (dikeluarkan atas permintaan pengguna;
                         tiada kebenaran SYSTEM_ALERT_WINDOW diperlukan)
 - GitHub Repository Secrets (NAMA SAHAJA — tiada nilai direkod):
@@ -79,14 +82,26 @@ GeoTest/
 │           │               ├── MainActivity.kt
 │           │               ├── data/
 │           │               │   ├── local/
-│           │               │   │   └── AppPreferences.kt
+│           │               │   │   ├── AppPreferences.kt
+│           │               │   │   └── FavoritesRepository.kt
 │           │               │   └── model/
+│           │               │       ├── FavoriteLocation.kt
 │           │               │       └── MockModels.kt
 │           │               ├── service/
 │           │               │   └── MockLocationService.kt
 │           │               ├── state/
 │           │               │   └── MockStateStore.kt
+│           │               ├── ui/
+│           │               │   ├── GeoTestScreen.kt
+│           │               │   ├── GeoTestViewModel.kt
+│           │               │   ├── LocalizedStrings.kt
+│           │               │   ├── components/
+│           │               │   │   ├── DialogsAndSheets.kt
+│           │               │   │   └── GeoMapView.kt
+│           │               │   └── theme/
+│           │               │       └── GeoTestTheme.kt
 │           │               └── util/
+│           │                   ├── CoordinateParser.kt
 │           │                   ├── LocaleHelper.kt
 │           │                   ├── MockLocationHelper.kt
 │           │                   └── NotificationChannels.kt
@@ -141,65 +156,68 @@ REKOD STATUS KERJA
 - Memuktamadkan skop aplikasi: Dwi-bahasa EN/BM, Simpan Lokasi Kegemaran,
   tanpa Joystick, dan modul updater manual skrin padam.
 - [Fasa 1 — Dijana dalam GeoTest_Fase1.zip (32 fail)]:
-  * Konfigurasi root Gradle (settings.gradle.kts, build.gradle.kts,
-    gradle.properties, gradle/wrapper/gradle-wrapper.properties, .gitignore).
-  * Konfigurasi modul app (app/build.gradle.kts dengan R8 & release signing
-    GitHub Actions, app/proguard-rules.pro).
-  * Workflow GitHub Actions (.github/workflows/build.yml).
-  * AndroidManifest.xml asas + FileProvider (res/xml/file_paths.xml).
-  * Tema, network security config, string dwi-bahasa EN/BM, ikon adaptive &
-    mipmap PNG (mdpi hingga xxxhdpi), serta scaffold asas GeoTestApp.kt dan
-    MainActivity.kt.
-- [Fasa 2 — Dijana dalam GeoTest_Fase2.zip (13 fail; hanya fail baharu & diubah)]:
-  * Data & state: data/model/MockModels.kt, data/local/AppPreferences.kt
-    (simpan pilihan bahasa EN/BM, koordinat terakhir berketepatan Double, sela
-    suntikan), dan state/MockStateStore.kt (StateFlow masa nyata).
-  * Utiliti: util/LocaleHelper.kt (Locale.forLanguageTag untuk notifikasi ikut
-    suis bahasa dalam app), util/NotificationChannels.kt, dan
-    util/MockLocationHelper.kt (semak kebenaran lokasi & notifikasi, semak
-    status Mock Location App via AppOpsManager, pintasan Developer Options,
-    validasi koordinat, serta pemula/pengemas kini/penghenti servis).
-  * Enjin Mock GPS: service/MockLocationService.kt (ForegroundService jenis
-    location, suntikan dwi-sumber LocationManager GPS+NETWORK dan
-    FusedLocationProviderClient, serasi API 26–35 via ProviderProperties,
-    Mutex keselamatan antara kemas kini/henti, PARTIAL_WAKE_LOCK berhad masa,
-    serta notifikasi kekal dwi-bahasa dengan tindakan Stop pantas).
-  * Sumber & konfigurasi dikemaskini: AndroidManifest.xml (daftarkan
-    MockLocationService & launchMode="singleTop"), GeoTestApp.kt (cipta
-    saluran notifikasi Mock GPS), res/drawable/ic_stat_pin.xml, serta
-    res/values/strings.xml & res/values-ms/strings.xml.
+  * Konfigurasi Gradle root & app (R8, signing GitHub Actions), workflow
+    .github/workflows/build.yml, AndroidManifest.xml asas + FileProvider, tema,
+    network security config, ikon adaptive/mipmap, serta scaffold asas.
+- [Fasa 2 — Dijana dalam GeoTest_Fase2.zip (13 fail)]:
+  * Enjin Mock GPS dwi-sumber (LocationManager GPS+NETWORK +
+    FusedLocationProviderClient) dalam MockLocationService.kt, AppPreferences,
+    MockModels, MockStateStore, LocaleHelper, NotificationChannels,
+    MockLocationHelper, ic_stat_pin.xml, dan kemaskini Manifest/GeoTestApp.
+- [Fasa 3 — Dijana dalam GeoTest_Fase3.zip (13 fail; hanya fail baharu & diubah)]:
+  * Data & Utiliti Kegemaran: data/model/FavoriteLocation.kt,
+    data/local/FavoritesRepository.kt (JSON tempatan + tambah/tukar nama/padam/
+    padanan pin), dan util/CoordinateParser.kt (tampal "lat, lng" / geo:).
+  * Tema & Dwi-Bahasa Masa Nyata: ui/theme/GeoTestTheme.kt dan
+    ui/LocalizedStrings.kt (tukar EN <-> BM terus tanpa muat semula MapView).
+  * State & Kawalan UI: ui/GeoTestViewModel.kt (peta, kegemaran, bahasa,
+    sela suntikan, gaya peta, status kebenaran & Developer Options).
+  * Komponen UI: ui/components/GeoMapView.kt (MapLibre 11.5.1 + 3 gaya peta
+    tanpa API key + pin GeoJsonSource/CircleLayer bertukar warna bila aktif +
+    tapisan ralat gaya sahaja), ui/components/DialogsAndSheets.kt (dialog
+    koordinat manual, simpan/tukar nama/padam kegemaran, helaian senarai
+    kegemaran bercarian, helaian tetapan + slot updater Fasa 4), dan
+    ui/GeoTestScreen.kt (panel kawalan, salin koordinat, butang Start /
+    Move Here / Stop, kawalan zum & lapisan).
+  * Kemaskini MainActivity.kt (kebenaran runtime lokasi & notifikasi Android 13+,
+    bar status/navigasi ikon cerah, semakan semula Developer Options ketika
+    ON_RESUME), serta strings.xml EN/BM.
 
 [B] SEDANG DILAKSANAKAN (IN PROGRESS)
-- Menunggu pengguna ekstrak GeoTest_Fase2.zip, push ke GitHub melalui Termux,
-  dan sahkan binaan Fasa 2 hijau di GitHub Actions sebelum masuk Fasa 3.
+- Menunggu pengguna ekstrak GeoTest_Fase3.zip, push ke GitHub melalui Termux,
+  dan sahkan binaan Fasa 3 hijau di GitHub Actions sebelum masuk Fasa 4.
 
 [C] DALAM PERANCANGAN (PLANNED)
-- Fasa 3 — Antaramuka (Jetpack Compose + MapLibre) & Dwi-Bahasa:
-  * Peta interaktif MapLibre dengan pin/bendera lokasi, input lat/lng manual,
-    paparan status sumber aktif, semakan kebenaran runtime (lokasi & notifikasi),
-    dan butang Start / Stop / Developer Options.
-  * Suis bahasa English / Bahasa Melayu dalam aplikasi (ikut AppPreferences).
-  * Simpan Lokasi Kegemaran (Favorites): simpanan tempatan JSON/SharedPreferences,
-    tambah label tersuai, pilih satu ketik, dan padam.
-  * Kemaskini MainActivity.kt & tambah fail UI/Favorites.
 - Fasa 4 — Modul Kemas Kini Manual Dalam Aplikasi (Semakan Arahan #8):
-  * Status semasa: BELUM ADA butang/enjin updater (kebenaran
+  * Status semasa: Slot butang "Check for Updates" sudah disediakan (dinyahaktif
+    sementara dengan label Fasa 4) dalam SettingsSheet. Kebenaran
     FOREGROUND_SERVICE_DATA_SYNC, WAKE_LOCK, REQUEST_INSTALL_PACKAGES, dan
-    FileProvider sudah sedia sejak Fasa 1).
-  * Akan dibina: Butang semak kemas kini manual (GitHub Releases API
-    MuzRC/GeoTest), muat turun APK melalui ForegroundService (dataSync) +
-    WakeLock supaya kekal berjalan walau skrin off, serta auto-install guna
-    FileProvider content:// URI (elak UI freeze dengan I/O latar belakang dan
-    semak kebenaran unknown sources sebelum pasang).
-  * Kemaskini AndroidManifest.xml (daftarkan UpdateDownloadService),
-    GeoTestApp.kt (cipta saluran notifikasi updater), dan skrin UI.
+    FileProvider sudah tersedia sejak Fasa 1. Enjin muat turun & auto-install
+    BELUM diaktifkan lagi.
+  * Akan dibina:
+    - Semakan versi terkini melalui GitHub Releases API (MuzRC/GeoTest).
+    - UpdateDownloadService (ForegroundService jenis dataSync + WakeLock +
+      OkHttp streaming ke cacheDir/updates/) supaya muat turun berjalan terus
+      walau skrin padam.
+    - Auto-install APK menggunakan FileProvider content:// URI di background
+      thread/safe intent launch untuk elak UI freeze, termasuk semakan
+      canRequestPackageInstalls() sebelum pasang & pembersihan APK lama.
+    - Sambungkan butang dalam SettingsSheet, daftarkan UpdateDownloadService
+      dalam AndroidManifest.xml, dan cipta saluran notifikasi updater dalam
+      GeoTestApp.kt.
 
 ================================================================================
 NOTA FAIL UNTUK SEMAKAN SETERUSNYA (ARAHAN #5)
 ================================================================================
-- Pastikan GeoTest_Fase1.zip sudah diekstrak/dipush sebelum ekstrak
-  GeoTest_Fase2.zip kerana Fasa 2 tidak mengulang fail Fasa 1 yang tidak diubah.
-- Fail yang dijangka diubah dalam Fasa 3:
-  app/src/main/java/com/muzrc/geotest/MainActivity.kt
-  (fail baharu UI/Favorites tidak perlu dihantar semula oleh pengguna).
+- Pastikan GeoTest_Fase1.zip dan GeoTest_Fase2.zip sudah diekstrak/dipush
+  sebelum ekstrak GeoTest_Fase3.zip.
+- Fail yang dijangka diubah dalam Fasa 4:
+  * app/src/main/AndroidManifest.xml
+  * app/src/main/java/com/muzrc/geotest/GeoTestApp.kt
+  * app/src/main/java/com/muzrc/geotest/ui/components/DialogsAndSheets.kt
+  * app/src/main/java/com/muzrc/geotest/ui/GeoTestScreen.kt
+  * app/src/main/java/com/muzrc/geotest/MainActivity.kt
+  * app/src/main/res/values/strings.xml & values-ms/strings.xml
+  (Tiada fail perlu dihantar semula oleh pengguna jika semua fasa terdahulu
+  sudah diekstrak dan dipush.)
 ================================================================================
